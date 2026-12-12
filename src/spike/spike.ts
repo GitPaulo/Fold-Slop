@@ -67,8 +67,10 @@ async function main() {
   table.receiveShadow = true;
   scene.add(table);
 
+  const sharedDevice = getWebGPUDevice(renderer);
+  if (!sharedDevice) throw new Error('WebGPURenderer did not initialise a WebGPU device');
   const world = await createWorld({
-    device: getWebGPUDevice(renderer as never),
+    device: sharedDevice,
     fixedDt: DT,
     maxSubsteps: 4,
     solverIterations: ITER,
@@ -120,8 +122,8 @@ async function main() {
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   scene.add(mesh);
-  const binding = createThreeBinding({ renderer: renderer as never, world, body: cloth, mesh });
-  const sync = createThreeSyncGroup({ renderer: renderer as never, world, bindings: [binding] });
+  const binding = createThreeBinding({ renderer, world, body: cloth, mesh });
+  const sync = createThreeSyncGroup({ renderer, world, bindings: [binding] });
 
   // CPU proxy for picking, fed by a non-blocking readback stream.
   const proxyPos = grid.positions.slice();
@@ -331,7 +333,7 @@ async function main() {
     },
     /** GPU ms per substep, measured with the render loop paused. */
     async benchSteps(n: number) {
-      const device = getWebGPUDevice(renderer as never);
+      const device = sharedDevice;
       renderer.setAnimationLoop(null);
       await device.queue.onSubmittedWorkDone();
       const t0 = performance.now();

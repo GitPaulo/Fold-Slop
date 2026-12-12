@@ -92,6 +92,7 @@ export const SETTLE = {
   p95: 0.012,
   mean: 0.004,
 } as const;
+const GLITCH_NOTICE = 'The cloth simulation glitched, so the garment was reset.';
 const MAX_UNDO = 15;
 const LOG_LIMIT = 2000;
 
@@ -104,6 +105,8 @@ export class GameSession {
   private pausedAt: number | null = null;
   /** Paused time since `startedAt`, excluded from the attempt's time. */
   private pausedMs = 0;
+  /** The lesson ran out or was skipped: restarts of this level don't show it again. */
+  private lessonClosed = false;
   private readonly undoStack: Float32Array[] = [];
   private readonly log: LoggedCommand[] = [];
   private readonly offFault: () => void;
@@ -150,7 +153,8 @@ export class GameSession {
     const v = this.view;
     if (v.startedAt === null) return 0;
     const end = v.finishedAt ?? this.deps.clock.now();
-    return end - v.startedAt - this.pausedMs - this.pausedSince(v.startedAt, end);
+    // Never negative: a negative time would fail save validation (bests need timeMs >= 0).
+    return Math.max(0, end - v.startedAt - this.pausedMs - this.pausedSince(v.startedAt, end));
   }
 
   private pausedSince(startedAt: number | null, now: number): number {
@@ -205,6 +209,7 @@ export class GameSession {
     if (mode === 'challenge' && !this.isUnlocked(levelId)) return false;
     const attempt = ++this.attempt;
     this.clearPause();
+    this.lessonClosed = false;
     this.set({
       phase: 'loading',
       mode,
@@ -276,7 +281,9 @@ export class GameSession {
     const steps = this.bundle?.level.tutorial;
     const i = this.view.tutorialStep;
     if (!steps || i === null) return;
-    this.set({ tutorialStep: i + 1 < steps.length ? i + 1 : null });
+    const next = i + 1 < steps.length ? i + 1 : null;
+    if (next === null) this.lessonClosed = true;
+    this.set({ tutorialStep: next });
   }
 
   /** Show a non-blocking message to the player (e.g. performance warnings). */
@@ -369,22 +376,7 @@ export class GameSession {
       }
       case 'reset': {
         if (!(folding || phase === 'settling' || phase === 'scored')) return false;
-        this.attempt++;
-        rt.reset();
-        this.undoStack.length = 0;
-        this.clearPause();
-        this.set({
-          phase: 'ready',
-          paused: false,
-          handles: [],
-          startedAt: null,
-          finishedAt: null,
-          result: null,
-          newBest: false,
-          canUndo: false,
-          settleElapsedMs: 0,
-          tutorialStep: this.bundle?.level.tutorial ? 0 : null,
-        });
+        this.restartAttempt();
         return true;
       }
       case 'undo': {
@@ -419,6 +411,31 @@ export class GameSession {
     }
   }
 
+  /**
+   * Respawn the garment and start a fresh attempt: nothing held, no undo history, and no time
+   * (including paused time) carried over. Shared by Start over and the NaN auto-reset, so the two
+   * can't drift apart.
+   */
+  private restartAttempt(extra: Partial<SessionView> = {}) {
+    this.attempt++;
+    this.deps.runtime.reset();
+    this.undoStack.length = 0;
+    this.clearPause();
+    this.set({
+      phase: 'ready',
+      paused: false,
+      handles: [],
+      startedAt: null,
+      finishedAt: null,
+      result: null,
+      newBest: false,
+      canUndo: false,
+      settleElapsedMs: 0,
+      tutorialStep: this.bundle?.level.tutorial && !this.lessonClosed ? 0 : null,
+      ...extra,
+    });
+  }
+
   private advanceTutorial(event: 'grab' | 'release' | 'submit') {
     const steps = this.bundle?.level.tutorial;
     const i = this.view.tutorialStep;
@@ -428,7 +445,6 @@ export class GameSession {
 
   private async settleAndScore(attempt: number): Promise<void> {
     const { clock, runtime } = this.deps;
-    const bundle = this.bundle!;
     const gen = runtime.generation;
     const wall0 = clock.now();
     const sim0 = runtime.simTime;
@@ -447,21 +463,37 @@ export class GameSession {
         if (simMs >= SETTLE.timeoutMs) break;
         if (clock.now() - wall0 >= SETTLE.hardTimeoutMs) break;
       }
-      const snapshot = await runtime.readSnapshot();
+    } catch (e) {
+      if (attempt === this.attempt) this.set({ phase: 'error', error: messageOf(e) });
+      return;
+    }
+    await this.scoreNow(attempt, gen);
+  }
+
+  /**
+   * Score the cloth as it is now and show the result, unless a newer attempt took over.
+   * `glitched`: the solver reported NaN while settling, so respawn the cloth after scoring.
+   */
+  private async scoreNow(attempt: number, gen: number, glitched = false): Promise<void> {
+    try {
+      const snapshot = await this.deps.runtime.readSnapshot();
       if (attempt !== this.attempt || snapshot.generation !== gen) return;
+      const bundle = this.bundle!;
       const result = (this.deps.evaluate ?? defaultEvaluate)(bundle.evaluation, snapshot);
-      this.finishAttempt(result);
+      this.finishAttempt(result, glitched || result.reasons.includes('nan'));
     } catch (e) {
       if (attempt === this.attempt) this.set({ phase: 'error', error: messageOf(e) });
     }
   }
 
-  private finishAttempt(result: ScoreBreakdown) {
+  private finishAttempt(result: ScoreBreakdown, respawn: boolean) {
     const { mode, levelId } = this.view;
     let save = this.view.save;
     let newBest = false;
     if (result.valid && levelId && this.bundle) {
-      if (mode === 'challenge') {
+      // Erasing progress mid-attempt (Pause → Settings) can re-lock the level being played: a
+      // best recorded now would be a medal on a level the player can't open.
+      if (mode === 'challenge' && this.isUnlocked(levelId)) {
         const rec: BestRecord = {
           quality: result.quality,
           points: result.points,
@@ -480,6 +512,11 @@ export class GameSession {
         save = { ...save, tutorialDone: true };
       if (save !== this.view.save) this.deps.store.save(save);
     }
+    // A glitched cloth must not be left behind the result: "Keep folding" would pick it up.
+    if (respawn) {
+      this.deps.runtime.reset();
+      this.undoStack.length = 0;
+    }
     this.deps.audio?.play(
       !result.valid || result.medal === 'none' ? 'fail' : newBest ? 'medal' : 'success',
     );
@@ -490,23 +527,41 @@ export class GameSession {
       newBest,
       best: levelId ? (save.bests[levelId] ?? null) : null,
       tutorialStep: null,
+      canUndo: this.undoStack.length > 0,
     });
   }
 
+  /**
+   * A NaN is recoverable in every phase: the cloth simulates behind the results and the menus
+   * too, so a late glitch must not replace them with the error screen. Device loss and other
+   * faults are not.
+   */
   private handleFault(f: RuntimeFault) {
-    if (f.kind === 'nan' && (this.view.phase === 'playing' || this.view.phase === 'ready')) {
-      this.attempt++;
-      this.deps.runtime.reset();
-      this.undoStack.length = 0;
-      this.set({
-        phase: 'ready',
-        handles: [],
-        startedAt: null,
-        finishedAt: null,
-        canUndo: false,
-        notice: 'The cloth simulation glitched, so the garment was reset.',
-      });
-      return;
+    if (f.kind === 'nan') {
+      switch (this.view.phase) {
+        case 'ready':
+        case 'playing':
+          this.restartAttempt({ notice: GLITCH_NOTICE });
+          return;
+        case 'settling': {
+          // Score it now: the result says the cloth glitched, then the cloth respawns.
+          const attempt = ++this.attempt;
+          void this.scoreNow(attempt, this.deps.runtime.generation, true);
+          return;
+        }
+        case 'scored':
+          this.deps.runtime.reset();
+          this.undoStack.length = 0;
+          this.set({ canUndo: false, notice: GLITCH_NOTICE });
+          return;
+        case 'idle':
+          this.deps.runtime.reset();
+          this.undoStack.length = 0;
+          return;
+        case 'loading':
+        case 'error':
+          return; // The garment is being replaced, or the player is already being told.
+      }
     }
     this.attempt++;
     this.set({ phase: 'error', handles: [], error: f.message });

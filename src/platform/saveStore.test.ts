@@ -96,6 +96,44 @@ describe('LocalSaveStore', () => {
     expect(new LocalSaveStore(s).load().bests).toEqual({});
   });
 
+  it('drops only the invalid entries and keeps a backup', () => {
+    const s = new MapStorage();
+    const raw = JSON.stringify({
+      version: 1,
+      settings: { volume: 0.3, quality: 'ultra', muted: 'yes' },
+      bests: { 'first-fold': best, broken: { ...best, medal: 'platinum' } },
+      tutorialDone: true,
+    });
+    s.setItem(SAVE_KEY, raw);
+    const save = new LocalSaveStore(s).load();
+    expect(save.settings).toEqual({ ...DEFAULT_SETTINGS, volume: 0.3 });
+    expect(save.bests).toEqual({ 'first-fold': best });
+    expect(save.tutorialDone).toBe(true);
+    expect(s.getItem(`${SAVE_KEY}.corrupt`)).toBe(raw);
+  });
+
+  it('keeps a best with a negative time, clamped to zero', () => {
+    const s = new MapStorage();
+    s.setItem(
+      SAVE_KEY,
+      JSON.stringify({
+        version: 1,
+        settings: {},
+        bests: { 'first-fold': { ...best, timeMs: -50_000 } },
+        tutorialDone: true,
+      }),
+    );
+    expect(new LocalSaveStore(s).load().bests['first-fold']).toEqual({ ...best, timeMs: 0 });
+  });
+
+  it('writes no backup when everything is valid', () => {
+    const s = new MapStorage();
+    const store = new LocalSaveStore(s);
+    store.save({ settings: DEFAULT_SETTINGS, bests: { 'first-fold': best }, tutorialDone: true });
+    store.load();
+    expect(s.getItem(`${SAVE_KEY}.corrupt`)).toBeNull();
+  });
+
   it('works without storage (private mode)', () => {
     const store = new LocalSaveStore(null);
     store.save({ settings: DEFAULT_SETTINGS, bests: {}, tutorialDone: true });

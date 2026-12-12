@@ -1,9 +1,17 @@
 /**
  * Versioned local save (settings + personal bests). No accounts, no network.
- * Corrupt or unknown data is backed up and replaced by defaults rather than crashing.
+ * Unreadable data is backed up and replaced by defaults rather than crashing: an invalid setting
+ * or best record loses only that entry, and only a broken outer shape resets the whole save.
  */
 import { z } from 'zod';
-import { DEFAULT_SETTINGS, type SaveData, type SaveStore } from '../application/ports';
+import {
+  DEFAULT_SETTINGS,
+  type SaveData,
+  type SaveStore,
+  type Settings,
+} from '../application/ports';
+
+type BestRecord = SaveData['bests'][string];
 
 export const SAVE_KEY = 'fold-slop/save';
 export const SAVE_VERSION = 1;
@@ -24,18 +32,26 @@ const BestSchema = z.object({
   quality: z.number().int().min(0).max(100),
   points: z.number().int().min(0),
   medal: z.enum(['none', 'bronze', 'silver', 'gold', 'perfect']),
-  timeMs: z.number().min(0),
+  // Only a tie-breaker. Older builds could store a negative time (pause time leaking across a
+  // NaN reset): keep the medal and clamp the time rather than discard the record.
+  timeMs: z
+    .number()
+    .finite()
+    .transform((t) => Math.max(0, t)),
   profileId: z.string(),
   rulesetVersion: z.number().int(),
   garmentVersion: z.number().int(),
   at: z.string(),
 });
 
+/**
+ * The save's outer shape only. Settings and bests are validated entry by entry in `load`, so one
+ * bad value (a renamed option, a damaged record) costs that entry, never the whole save.
+ */
 const SaveV1 = z.object({
   version: z.literal(1),
-  // Unknown/new settings keys fall back to defaults field by field.
-  settings: SettingsSchema.partial(),
-  bests: z.record(z.string(), BestSchema),
+  settings: z.record(z.string(), z.unknown()),
+  bests: z.record(z.string(), z.unknown()),
   tutorialDone: z.boolean(),
 });
 
@@ -77,19 +93,45 @@ export class LocalSaveStore implements SaveStore {
         version = obj['version'] as number;
       }
       const parsed = SaveV1.parse(obj);
+      const dropped: string[] = [];
+
+      // Missing settings (added in later releases) and invalid ones fall back to defaults.
+      const settings: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+      for (const [name, schema] of Object.entries(SettingsSchema.shape)) {
+        if (!(name in parsed.settings)) continue;
+        const r = schema.safeParse(parsed.settings[name]);
+        if (r.success) settings[name] = r.data;
+        else dropped.push(`settings.${name}`);
+      }
+
+      const bests: Record<string, BestRecord> = {};
+      for (const [levelId, record] of Object.entries(parsed.bests)) {
+        const r = BestSchema.safeParse(record);
+        if (r.success) bests[levelId] = r.data;
+        else dropped.push(`bests.${levelId}`);
+      }
+
+      if (dropped.length) {
+        console.warn(`Save data partly unreadable; dropped ${dropped.join(', ')} (backup kept).`);
+        this.backup(raw);
+      }
       return {
-        settings: { ...DEFAULT_SETTINGS, ...stripUndefined(parsed.settings) },
-        bests: parsed.bests,
+        settings: settings as unknown as Settings,
+        bests,
         tutorialDone: parsed.tutorialDone,
       };
     } catch (e) {
       console.warn('Save data unreadable; starting fresh (backup kept).', e);
-      try {
-        if (raw) this.storage.setItem(`${this.key}.corrupt`, raw);
-      } catch {
-        /* storage full or blocked: nothing else to do */
-      }
+      if (raw) this.backup(raw);
       return defaults;
+    }
+  }
+
+  private backup(raw: string) {
+    try {
+      this.storage?.setItem(`${this.key}.corrupt`, raw);
+    } catch {
+      /* storage full or blocked: nothing else to do */
     }
   }
 
@@ -101,12 +143,6 @@ export class LocalSaveStore implements SaveStore {
       console.warn('Could not write save data.', e);
     }
   }
-}
-
-function stripUndefined<T extends object>(o: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
-  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as {
-    [K in keyof T]?: Exclude<T[K], undefined>;
-  };
 }
 
 function safeLocalStorage(): KeyValueStorage | null {

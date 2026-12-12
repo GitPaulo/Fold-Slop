@@ -309,6 +309,91 @@ describe('GameSession state machine', () => {
     expect(session.getView().error).toBe('GPU device lost');
   });
 
+  it('keeps the result on screen and respawns the cloth on a NaN after scoring', async () => {
+    const { session, runtime } = setup();
+    await session.start('first-fold', 'practice');
+    session.dispatch({ type: 'grab', id: 'hand', vertex: 0, target: T });
+    session.dispatch({ type: 'submit' });
+    await settled(session);
+    runtime.calls.length = 0;
+    runtime.faultListener!({ kind: 'nan', message: 'NaN' });
+    expect(session.getView()).toMatchObject({ phase: 'scored', canUndo: false });
+    expect(session.getView().result?.valid).toBe(true);
+    expect(session.getView().notice).toMatch(/glitched/);
+    expect(runtime.calls).toEqual(['reset']);
+  });
+
+  it('respawns the cloth quietly on a NaN behind the menus', async () => {
+    const { session, runtime } = setup();
+    await session.start('first-fold', 'practice');
+    session.exitToMenu();
+    runtime.calls.length = 0;
+    runtime.faultListener!({ kind: 'nan', message: 'NaN' });
+    expect(session.getView()).toMatchObject({ phase: 'idle', notice: null, error: null });
+    expect(runtime.calls).toEqual(['reset']);
+  });
+
+  it('scores a NaN while settling as not scored, then respawns the cloth', async () => {
+    const { session, runtime } = setup();
+    await session.start('first-fold', 'practice');
+    session.dispatch({ type: 'grab', id: 'hand', vertex: 0, target: T });
+    session.dispatch({ type: 'submit' });
+    runtime.snapshotPositions = new Float32Array(runtime.bundle!.geometry.vertexCount * 3).fill(
+      NaN,
+    );
+    runtime.calls.length = 0;
+    runtime.faultListener!({ kind: 'nan', message: 'NaN' });
+    await settled(session);
+    const v = session.getView();
+    expect(v.phase).toBe('scored');
+    expect(v.result).toMatchObject({ valid: false, reasons: ['nan'] });
+    expect(runtime.calls).toEqual(['reset']);
+  });
+
+  it('ignores a NaN from the outgoing garment while loading', async () => {
+    const { session, runtime } = setup();
+    const loading = session.start('first-fold', 'challenge');
+    runtime.faultListener!({ kind: 'nan', message: 'NaN' });
+    expect(session.getView().phase).toBe('loading');
+    expect(await loading).toBe(true);
+    expect(session.getView().phase).toBe('ready');
+  });
+
+  it('does not record a best on a level locked by erasing progress mid-attempt', async () => {
+    const { session, store } = setup();
+    await session.start('first-fold', 'challenge');
+    session.dispatch({ type: 'grab', id: 'hand', vertex: 0, target: T });
+    session.dispatch({ type: 'submit' });
+    await settled(session);
+    expect(await session.start('pocket-square', 'challenge')).toBe(true);
+    session.resetProgress();
+    session.dispatch({ type: 'grab', id: 'hand', vertex: 0, target: T });
+    session.dispatch({ type: 'submit' });
+    await settled(session);
+    expect(session.getView().result?.valid).toBe(true);
+    expect(session.getView().newBest).toBe(false);
+    expect(store.data.bests).toEqual({});
+  });
+
+  it('keeps a skipped lesson closed on Start over, until the level is started again', async () => {
+    const { session } = setup();
+    await session.start('first-fold', 'challenge');
+    while (session.getView().tutorialStep !== null) session.tutorialNext(); // Skip lesson
+    session.dispatch({ type: 'reset' });
+    expect(session.getView().tutorialStep).toBeNull();
+    await session.start('first-fold', 'challenge');
+    expect(session.getView().tutorialStep).toBe(0);
+  });
+
+  it('shows an unfinished lesson again on Start over', async () => {
+    const { session } = setup();
+    await session.start('first-fold', 'challenge');
+    session.dispatch({ type: 'grab', id: 'hand', vertex: 0, target: T });
+    expect(session.getView().tutorialStep).toBe(1);
+    session.dispatch({ type: 'reset' });
+    expect(session.getView().tutorialStep).toBe(0);
+  });
+
   it('walks the tutorial steps from player actions', async () => {
     const { session } = setup();
     await session.start('first-fold', 'challenge');
@@ -402,6 +487,24 @@ describe('GameSession pause', () => {
     session.dispatch({ type: 'grab', id: 'hand', vertex: 0, target: T });
     clock.t += 1_500;
     expect(session.elapsedMs()).toBe(1_500);
+  });
+
+  it('does not carry paused time across a NaN auto-reset', async () => {
+    const { session, clock, runtime, store } = setup();
+    await session.start('first-fold', 'challenge');
+    session.dispatch({ type: 'grab', id: 'hand', vertex: 0, target: T });
+    clock.t += 1_000;
+    session.pause();
+    clock.t += 60_000;
+    session.resume();
+    runtime.faultListener!({ kind: 'nan', message: 'NaN' });
+    expect(session.getView()).toMatchObject({ phase: 'ready', startedAt: null, paused: false });
+    session.dispatch({ type: 'grab', id: 'hand', vertex: 0, target: T });
+    clock.t += 10_000;
+    session.dispatch({ type: 'submit' });
+    await settled(session);
+    expect(session.elapsedMs()).toBe(10_000);
+    expect(store.data.bests['first-fold']?.timeMs).toBe(10_000);
   });
 
   it('clears the pause when leaving the level', async () => {

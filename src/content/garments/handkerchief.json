@@ -1,0 +1,69 @@
+{
+  "format": 1,
+  "id": "handkerchief",
+  "version": 1,
+  "name": "Handkerchief",
+  "tier": "tutorial",
+  "fabric": "cotton",
+  "resolution": 0.018,
+  "outline": [
+    { "at": [-0.16, -0.16], "name": "top-left" },
+    { "at": [-0.16, 0.16], "name": "bottom-left" },
+    { "at": [0.16, 0.16], "name": "bottom-right" },
+    { "at": [0.16, -0.16], "name": "top-right" }
+  ],
+  "symmetries": ["mirrorX", "mirrorZ", "rot90"],
+  "grabRadius": 0.022,
+  "profiles": [
+    {
+      "id": "half",
+      "name": "In half",
+      "steps": [
+        {
+          "label": "Fold in half",
+          "hint": "Lift one edge and lay it exactly on the opposite edge",
+          "a": [0, 0.2],
+          "b": [0, -0.2]
+        }
+      ]
+    },
+    {
+      "id": "quarters",
+      "name": "Quarters",
+      "steps": [
+        {
+          "label": "Fold in half",
+          "hint": "Lift one edge and lay it on the opposite edge",
+          "a": [0, 0.2],
+          "b": [0, -0.2]
+        },
+        {
+          "label": "Fold in half again",
+          "hint": "Fold the strip in half the other way",
+          "a": [-0.2, 0],
+          "b": [0.2, 0]
+        }
+      ]
+    }
+  ],
+  "decor": [
+    {
+      "kind": "rect",
+      "points": [
+        [-0.145, -0.145],
+        [0.145, 0.145]
+      ],
+      "width": 0.004,
+      "tone": "trim"
+    }
+  ],
+  "colours": [
+    { "id": "sky", "name": "Sky", "base": "#cfe3f2", "trim": "#5b8db8", "accent": "#f4f1ea" },
+    { "id": "rose", "name": "Rose", "base": "#f2d4d0", "trim": "#b8645b", "accent": "#f4f1ea" }
+  ],
+  "provenance": {
+    "author": "Fold Slop",
+    "licence": "MIT",
+    "notes": "Procedural pattern authored in-repo."
+  }
+}

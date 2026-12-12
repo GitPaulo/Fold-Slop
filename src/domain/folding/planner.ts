@@ -9,11 +9,13 @@
  *     state onto the vertices that should stay put.
  *  2. Grab the moving vertex farthest from the fold line (near the middle of the moving edge) and
  *     carry it in an arc to where the fold puts it.
- *  3. Tidy: grab whichever moved boundary vertex is farthest from its target and place it.
+ *  3. Tidy: find whichever moved boundary vertex is farthest from its target and place it, holding
+ *     the cloth one row inside the edge so only the top layer comes along (see pinch.ts).
  */
 import type { GarmentGeometry } from '../garment/mesh';
 import { fitRigid2D, type Rigid2D } from '../scoring/geometry';
 import type { FoldTarget } from './folds';
+import { boundaryMask, insideEdge } from './pinch';
 
 export type P3 = [number, number, number];
 
@@ -49,15 +51,29 @@ export function stepFrames(geometry: GarmentGeometry, target: FoldTarget, k: num
     const dz = post[i * 3 + 2]! - pre[i * 3 + 2]!;
     if (Math.hypot(dx, dz) > MOVED_EPS) moved[i] = 1;
   }
-  return { pre, post, moved, exposed: exposedVertices(post, after.layers, EXPOSED_RADIUS) };
+  const layers = after.layers;
+  return {
+    pre,
+    post,
+    moved,
+    exposed: flagNeighbours(post, EXPOSED_RADIUS, (i, j) => layers[j]! > layers[i]!, true),
+  };
 }
 
 const EXPOSED_RADIUS = 0.02;
 
-/** Vertices with no higher layer within `r` horizontally (uniform-grid neighbour search). */
-function exposedVertices(pos: Float32Array, layers: Int32Array, r: number): Uint8Array {
-  const n = layers.length;
-  const out = new Uint8Array(n).fill(1);
+/**
+ * For each vertex, whether some other vertex within `r` horizontally satisfies `match` (uniform-grid
+ * neighbour search). `invert` flags the vertices with no such neighbour instead.
+ */
+function flagNeighbours(
+  pos: Float32Array,
+  r: number,
+  match: (i: number, j: number) => boolean,
+  invert: boolean,
+): Uint8Array {
+  const n = pos.length / 3;
+  const out = new Uint8Array(n).fill(invert ? 1 : 0);
   const cells = new Map<string, number[]>();
   const key = (x: number, z: number) => `${Math.floor(x / r)},${Math.floor(z / r)}`;
   for (let i = 0; i < n; i++) {
@@ -72,10 +88,10 @@ function exposedVertices(pos: Float32Array, layers: Int32Array, r: number): Uint
     search: for (let dx = -1; dx <= 1; dx++)
       for (let dz = -1; dz <= 1; dz++)
         for (const j of cells.get(`${cx + dx},${cz + dz}`) ?? []) {
-          if (layers[j]! <= layers[i]!) continue;
+          if (j === i || !match(i, j)) continue;
           const d = Math.hypot(pos[j * 3]! - pos[i * 3]!, pos[j * 3 + 2]! - pos[i * 3 + 2]!);
           if (d < r) {
-            out[i] = 0;
+            out[i] = invert ? 0 : 1;
             break search;
           }
         }
@@ -203,6 +219,17 @@ export function planTidy(
     }
   }
   if (best < 0) return null;
+  // At the edge a hand would pinch every layer beneath; one row in it holds just this one.
+  const hold = insideEdge(
+    geometry,
+    boundaryMask(geometry),
+    best,
+    (u) => !!frames.moved[u] && !!frames.exposed[u],
+  );
+  if (hold !== best) {
+    best = hold;
+    [bx, bz] = toWorld(fit, frames.post[best * 3]!, frames.post[best * 3 + 2]!);
+  }
   const y = tableY + frames.post[best * 3 + 1]! + 0.006;
   const sx = actual[best * 3]!;
   const sy = actual[best * 3 + 1]!;

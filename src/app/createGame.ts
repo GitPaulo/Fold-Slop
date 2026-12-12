@@ -11,6 +11,7 @@ import { Stage } from '../engine/Stage';
 import { WebAudioPort } from '../platform/audio';
 import { browserClock, prefersReducedMotion } from '../platform/browser';
 import { LocalSaveStore } from '../platform/saveStore';
+import { createAssistPanel } from './assistPanel';
 
 export interface Game {
   readonly stage: Stage;
@@ -42,7 +43,16 @@ export async function createGame(container: HTMLElement): Promise<Game> {
     dispatch: (cmd) => session.dispatch(cmd),
     handles: () => session.getView().handles,
     invertWheel: () => session.getView().save.settings.invertWheel,
+    bundle: () => session.currentBundle(),
   });
+  // Folding assists are a play-test option for now: `?assists` shows the tuning panel.
+  const assists = new URLSearchParams(location.search).has('assists')
+    ? createAssistPanel((s) => {
+        input.setAssists(s);
+        runtime.handSpan = s.span;
+        runtime.pinchEnabled = s.pinch;
+      })
+    : null;
   const guide = new GuideView(stage);
 
   const reducedMotion = () => {
@@ -119,6 +129,7 @@ export async function createGame(container: HTMLElement): Promise<Game> {
       unsub();
       session.dispose();
       input.dispose();
+      assists?.dispose();
       guide.dispose();
       runtime.dispose();
       stage.dispose();

@@ -13,6 +13,14 @@
 import * as THREE from 'three/webgpu';
 import type { Command } from '../application/GameSession';
 import type { HandleId, Vec3 } from '../application/ports';
+import type { LevelBundle } from '../domain/bundle';
+import {
+  ASSIST_PRESETS,
+  aimGrab,
+  steerHand,
+  type AssistSettings,
+  type FoldAim,
+} from '../domain/folding/assists';
 import { TABLE } from '../domain/table';
 import type { NedoClothRuntime } from './NedoClothRuntime';
 import type { Stage } from './Stage';
@@ -37,7 +45,12 @@ export interface InputDeps {
   readonly dispatch: (cmd: Command) => boolean;
   readonly handles: () => readonly HandleId[];
   readonly invertWheel: () => boolean;
+  /** The level being played, for aiming the folding assists. */
+  readonly bundle: () => LevelBundle | null;
 }
+
+/** Place, don't drop: lower to this far above the stack, then let go (ms of real time at most). */
+const PLACE = { clearance: 0.008, settle: 0.003, timeoutMs: 900, stack: 0.03 } as const;
 
 /** Marker colours, matching the UI's ink and stitch accent. */
 const MARK = { hover: 0xe0562b, ink: 0x1b2a4a, pin: 0xe0562b } as const;
@@ -64,6 +77,12 @@ export class InputController {
   private readonly liftLine: THREE.Line;
   private readonly shadow: THREE.Mesh;
   private readonly pinMarkers: THREE.Group[] = [];
+  /** Folding assists (domain/folding/assists.ts) and what the current grab is aimed at. */
+  private assists: AssistSettings = ASSIST_PRESETS.off;
+  private aim: FoldAim | null = null;
+  private placing: { y: number; until: number } | null = null;
+  private readonly landing: THREE.Mesh;
+  private readonly magnetZone: THREE.Mesh;
   /** Shared pin geometry and materials, disposed once. */
   private readonly pinParts: { dispose(): void }[] = [];
 
@@ -75,7 +94,7 @@ export class InputController {
       opacity: 0.9,
       depthTest: false,
     });
-    this.hoverRing = new THREE.Mesh(new THREE.RingGeometry(0.012, 0.017, 32), ringMat);
+    this.hoverRing = new THREE.Mesh(new THREE.RingGeometry(0.0045, 0.0068, 32), ringMat);
     this.hoverRing.rotation.x = -Math.PI / 2;
     this.hoverRing.renderOrder = 10;
     this.hoverRing.visible = false;
@@ -111,12 +130,39 @@ export class InputController {
     );
     this.shadow.rotation.x = -Math.PI / 2;
     this.shadow.visible = false;
+    this.landing = new THREE.Mesh(
+      new THREE.RingGeometry(0.014, 0.019, 40),
+      new THREE.MeshBasicMaterial({
+        color: 0x2f7d5b,
+        transparent: true,
+        opacity: 0.85,
+        depthTest: false,
+      }),
+    );
+    this.landing.rotation.x = -Math.PI / 2;
+    this.landing.renderOrder = 10;
+    this.landing.visible = false;
+    this.magnetZone = new THREE.Mesh(
+      new THREE.CircleGeometry(1, 40),
+      new THREE.MeshBasicMaterial({
+        color: 0x2f7d5b,
+        transparent: true,
+        opacity: 0.1,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    );
+    this.magnetZone.rotation.x = -Math.PI / 2;
+    this.magnetZone.renderOrder = 9;
+    this.magnetZone.visible = false;
     for (let i = 0; i < PIN_IDS.length; i++) this.pinMarkers.push(this.makePin());
     stage.scene.add(
       this.hoverRing,
       this.reticleMesh,
       this.liftLine,
       this.shadow,
+      this.landing,
+      this.magnetZone,
       ...this.pinMarkers,
     );
     this.view = this.makeView();
@@ -287,7 +333,7 @@ export class InputController {
   }
 
   private onPointerUp(e: PointerEvent) {
-    if (e.button === 0 && this.holding && !this.keyboardMode) this.releaseHand();
+    if (e.button === 0 && this.holding && !this.keyboardMode) this.releaseHand(true);
   }
 
   private onWheel(e: WheelEvent) {
@@ -307,10 +353,22 @@ export class InputController {
     this.publish();
   }
 
+  /** Turn the folding assists on or off; takes effect from the next grab. */
+  setAssists(settings: AssistSettings) {
+    this.assists = settings;
+  }
+
   private grabVertex(vertex: number, at: THREE.Vector3) {
     const target: Vec3 = [at.x, Math.max(at.y, TABLE.topY) + 0.01, at.z];
+    this.placing = null;
     if (!this.deps.dispatch({ type: 'grab', id: 'hand', vertex, target })) return;
     this.holding = true;
+    this.aim = null;
+    const { marker, rails, magnet } = this.assists;
+    const bundle = this.deps.bundle();
+    const positions = this.deps.runtime.checkpoint();
+    if ((marker || rails > 0 || magnet > 0) && bundle?.targets[0] && positions)
+      this.aim = aimGrab(bundle.geometry, bundle.targets[0], positions, vertex);
     this.publish();
     if (this.keyboardMode) this.moveHandTo(this.reticle);
     else this.moveHandToRay();
@@ -324,26 +382,69 @@ export class InputController {
   private moveHandTo(ground: THREE.Vector3) {
     const x = THREE.MathUtils.clamp(ground.x, TABLE.minX - 0.15, TABLE.maxX + 0.15);
     const z = THREE.MathUtils.clamp(ground.z, TABLE.minZ - 0.15, TABLE.maxZ + 0.15);
-    this.deps.dispatch({ type: 'move', id: 'hand', target: [x, TABLE.topY + this.lift, z] });
+    const { at } = steerHand(this.aim, this.assists, [x, TABLE.topY + this.lift, z], TABLE.topY);
+    this.deps.dispatch({ type: 'move', id: 'hand', target: at });
   }
 
-  releaseHand() {
+  /**
+   * Let go of the hand. `place` is a deliberate release: with the place assist on, the cloth is
+   * first lowered onto whatever lies below it. Lost pointers, blur and hidden tabs let go at once.
+   */
+  releaseHand(place = false) {
     if (!this.holding) return;
     this.holding = false;
+    const aim = this.aim;
+    this.aim = null;
+    const hand = this.deps.runtime.handlePosition('hand');
+    if (place && this.assists.place && hand) {
+      // Lay it at the height of the layer it lands on. Measuring under the hand would find the
+      // held cloth itself hanging there, so without an aim only look near the table.
+      const below = aim
+        ? TABLE.topY + aim.base
+        : (this.deps.runtime.surfaceTop(hand.x, hand.z, 0.03, PLACE.stack) ?? TABLE.topY);
+      const y = below + PLACE.clearance;
+      if (hand.y > y + PLACE.settle) {
+        this.placing = { y, until: performance.now() + PLACE.timeoutMs };
+        this.deps.dispatch({ type: 'move', id: 'hand', target: [hand.x, y, hand.z] });
+        this.publish();
+        return;
+      }
+    }
+    this.placing = null;
     this.deps.dispatch({ type: 'release', id: 'hand' });
     this.publish();
+  }
+
+  /** Finish a placed release once the cloth is down (or the hand is gone, or it took too long). */
+  private updatePlacing() {
+    const p = this.placing;
+    if (!p) return;
+    const hand = this.deps.handles().includes('hand')
+      ? this.deps.runtime.handlePosition('hand')
+      : null;
+    if (hand && Math.abs(hand.y - p.y) > PLACE.settle && performance.now() < p.until) return;
+    this.placing = null;
+    if (hand) this.deps.dispatch({ type: 'release', id: 'hand' });
   }
 
   /** Release everything (lost focus, tab hidden, Esc). */
   panicRelease() {
     this.keys.clear();
     this.releaseHand();
+    if (this.placing) {
+      this.placing = null;
+      this.deps.dispatch({ type: 'release', id: 'hand' });
+    }
   }
 
   /** Sync with session changes (reset/undo/submit release handles without telling us). */
   syncHandles() {
     const hs = this.deps.handles();
-    if (this.holding && !hs.includes('hand')) this.holding = false;
+    if (!hs.includes('hand')) {
+      this.holding = false;
+      this.aim = null;
+      this.placing = null;
+    }
     this.publish();
   }
 
@@ -412,7 +513,7 @@ export class InputController {
       if (e.repeat || (this.holding && !this.keyboardMode)) return;
       if (!this.keyboardMode) this.placeReticleAtPointer();
       this.keyboardMode = true;
-      if (this.holding) this.releaseHand();
+      if (this.holding) this.releaseHand(true);
       else {
         const hit = this.deps.runtime.pick(this.reticleRay());
         if (hit) {
@@ -482,10 +583,12 @@ export class InputController {
   }
 
   private updateFeedback() {
+    this.updatePlacing();
     const rt = this.deps.runtime;
     const hand = this.holding ? rt.handlePosition('hand') : null;
     // Hover ring: where a grab would land.
     let hoverPoint: THREE.Vector3 | null = null;
+    let hoverVertex: number | null = null;
     if (this.enabled && !hand && !this.deps.stage.orbiting) {
       const ray = this.keyboardMode
         ? this.reticleRay()
@@ -494,7 +597,10 @@ export class InputController {
           : null;
       const hit = ray ? rt.pick(ray) : null;
       if (hit) hoverPoint = hit.point;
+      hoverVertex = hit ? hit.vertex : null;
     }
+    // Tint the patch a grab would take (or the hand holds), deeper for more layers.
+    rt.previewGrab(hoverVertex);
     const hovering = hoverPoint !== null;
     this.hoverRing.visible = hovering;
     if (hoverPoint) this.hoverRing.position.set(hoverPoint.x, hoverPoint.y + 0.003, hoverPoint.z);
@@ -517,6 +623,16 @@ export class InputController {
       this.shadow.scale.setScalar(s);
       (this.shadow.material as THREE.MeshBasicMaterial).opacity = 0.22 / s;
     }
+    // Landing marker: where the held point belongs, and the magnet's reach around it.
+    const aim = hand && this.assists.marker ? this.aim : null;
+    this.landing.visible = !!aim;
+    this.magnetZone.visible = !!aim && this.assists.magnet > 0;
+    if (aim) {
+      const y = TABLE.topY + aim.base + 0.003;
+      this.landing.position.set(aim.target[0], y, aim.target[1]);
+      this.magnetZone.position.set(aim.target[0], y - 0.0005, aim.target[1]);
+      this.magnetZone.scale.setScalar(Math.max(1e-4, this.assists.magnet));
+    }
     const hs = this.deps.handles();
     PIN_IDS.forEach((id, i) => {
       const p = hs.includes(id) ? rt.handlePosition(id) : null;
@@ -530,7 +646,14 @@ export class InputController {
   dispose() {
     this.offFrame();
     for (const c of this.cleanup) c();
-    for (const o of [this.hoverRing, this.reticleMesh, this.liftLine, this.shadow]) {
+    for (const o of [
+      this.hoverRing,
+      this.reticleMesh,
+      this.liftLine,
+      this.shadow,
+      this.landing,
+      this.magnetZone,
+    ]) {
       o.removeFromParent();
       o.geometry.dispose();
       (o.material as THREE.Material).dispose();

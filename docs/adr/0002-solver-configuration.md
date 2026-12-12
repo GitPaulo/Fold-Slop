@@ -19,6 +19,10 @@ a 20 mm rest exclusion radius and the default 2 mm barrier radius.
 Hands and pins grab a patch of cloth with a force limit. Targets move at up to 1.1 m/s
 in simulation time. Within 3.5 cm of the table the limit falls to 0.45 m/s.
 
+A grab on the garment's edge also holds the other layers lying there (up to 4 layers, within the
+grab radius and 3 cm in height), each at its own offset from the hand. A grab one row inside the
+edge holds only the layer touched. See [pinch.ts](../../src/domain/folding/pinch.ts).
+
 ## Why
 
 - `'dat-exact'` is what the library recommends for multi-layer cloth, but it costs about 4× per
@@ -31,6 +35,13 @@ in simulation time. Within 3.5 cm of the table the limit falls to 0.45 m/s.
   hand speed near the table and changed scripted corrections to lift, carry and lower only
   exposed cloth. The share of two-step towel folds ending with intersections fell from about
   half of runs to one in eight.
+- The library's patch grab picks its vertices by distance in the flat pattern, so it only ever
+  held the touched layer. Folding a folded stack then dragged the lower layers by friction alone
+  and they sheared apart, undoing earlier folds. A real hand can get under every layer only
+  where their edges line up, hence the edge rule. Pinched layers are held at the hand's height,
+  not at a fixed vertical offset: a fold turns the stack over, and a fixed offset dragged the top
+  layer through the others. Scripted corrections hold one row inside the edge, so they move only
+  the layer they straighten.
 - Speed limits are in simulated time because when the solver falls behind real time (heavy GPU
   load), wall-clock targets teleport and tear through contact.
 

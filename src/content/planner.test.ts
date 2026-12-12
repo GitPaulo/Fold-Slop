@@ -52,7 +52,17 @@ describe('fold planner', () => {
     const corner = b.geometry.landmarks['top-right']!;
     const sloppy = new Float32Array(perfect);
     sloppy[corner * 3] = sloppy[corner * 3]! + 0.05;
-    expect(planTidy(b.geometry, frames, fit, sloppy)?.vertex).toBe(corner);
+    // It straightens that corner holding the cloth one row inside it, so only the top layer moves.
+    const tidy = planTidy(b.geometry, frames, fit, sloppy)!;
+    const rest = b.geometry.positions;
+    const v = tidy.vertex;
+    expect(b.geometry.boundary).not.toContain(v);
+    expect(
+      Math.hypot(rest[v * 3]! - rest[corner * 3]!, rest[v * 3 + 2]! - rest[corner * 3 + 2]!),
+    ).toBeLessThan(2 * b.geometry.edgeLength);
+    const [tx, tz] = toWorld(fit, frames.post[v * 3]!, frames.post[v * 3 + 2]!);
+    const end = tidy.path[tidy.path.length - 1]!;
+    expect(Math.hypot(end[0] - tx, end[2] - tz)).toBeLessThan(1e-6);
   });
 
   it('only tidies vertices a player could grab (uppermost at their spot)', () => {

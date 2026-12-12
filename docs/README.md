@@ -63,6 +63,14 @@ Use `game.view()` for session state, `game.actionLog()` for accepted and rejecte
 (excluding moves), and `game.frameStats()` for frame times. See the [debug API](../src/app/debugApi.ts)
 for additional probes.
 
+## Try the folding assists
+
+Open [assists mode](http://localhost:5173/?assists) to play with the folding assists and a panel
+to tune them. Choose a preset (Gentle is the recommended one), then adjust the sliders. Your
+choices are saved in the browser. Without `?assists` every assist is off. The assists move only
+the hand, never the cloth, so folds made with them are scored the same way. See
+[assists.ts](../src/domain/folding/assists.ts).
+
 ## Troubleshooting
 
 - **WebGPU unavailable.** Check hardware acceleration, browser updates and GPU drivers.

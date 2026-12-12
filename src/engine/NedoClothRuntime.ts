@@ -9,6 +9,7 @@
  * - Async readbacks carry a generation id; stale results are discarded by the session.
  */
 import * as THREE from 'three/webgpu';
+import { attribute, materialColor, mix, uniform } from 'three/tsl';
 import { createWorld } from 'nedo-web-sim';
 import type { BodyReadbackStream, ClothBody, GrabHandle, World, WorldOptions } from 'nedo-web-sim';
 import {
@@ -29,6 +30,9 @@ import type {
 import type { LevelBundle } from '../domain/bundle';
 import type { SpawnTransform } from '../domain/progression/levels';
 import type { ClothSnapshot } from '../domain/scoring/evaluate';
+import { spanVertices } from '../domain/folding/assists';
+import { grabPatchWeights } from '../domain/folding/grabPatch';
+import { boundaryMask, pinchLayers } from '../domain/folding/pinch';
 import { TABLE, clampToReach } from '../domain/table';
 import type { Stage } from './Stage';
 import { garmentAlbedo, weaveNormal } from './textures';
@@ -42,12 +46,28 @@ const LOW_HANDLE_Y = 0.035;
 const PIN_HEIGHT = 0.003;
 /** Pins hold the cloth where it lies, up to this high above the table (a folded stack). */
 const PIN_MAX_HEIGHT = 0.03;
+/** A hand at a stacked edge holds at most this many layers (domain/folding/pinch.ts). */
+const PINCH_LAYERS = 4;
+const PINCH_DEPTH = 0.03;
+/** Most extra points a hand span holds along the edge (evenly spread). */
+const SPAN_POINTS = 8;
+/** Grab patch tint by layers held (1, 2, 3, 4+): deeper for a thicker stack. */
+const GRAB_TINT = [0xee7d50, 0xe0562b, 0xb63a17, 0x7a2510];
+/** Tint strength while hovering / while the hand holds the cloth. */
+const TINT_HOVER = 0.7;
+const TINT_HELD = 0.85;
 
 interface Handle {
   grab: GrabHandle;
   vertex: number;
   current: THREE.Vector3;
   desired: THREE.Vector3;
+  /** The other layers pinched with the grabbed one, held at a fixed horizontal offset from it. */
+  layers: { grab: GrabHandle; offset: THREE.Vector3 }[];
+  /** Every vertex a solver grab is anchored at (the grabbed one first), for the tint. */
+  anchors: number[];
+  /** Layers held at the grabbed point (1 + pinched layers). */
+  layerCount: number;
 }
 
 export type SolverQuality = Settings['quality'];
@@ -81,7 +101,7 @@ export class NedoClothRuntime implements ClothRuntime {
   private sync: ThreeSyncGroup | null = null;
   private stream: BodyReadbackStream | null = null;
   readonly mesh: THREE.Mesh;
-  private readonly material: THREE.MeshStandardMaterial;
+  private readonly material: THREE.MeshStandardNodeMaterial;
   private proxyPositions = new Float32Array(0);
   private readonly proxyGeometry = new THREE.BufferGeometry();
   private readonly proxy: THREE.Mesh;
@@ -89,6 +109,12 @@ export class NedoClothRuntime implements ClothRuntime {
   private proxyBoundsSeq = -1;
   private spawnPositions = new Float32Array(0);
   private bundle: LevelBundle | null = null;
+  /** Hand span assist (domain/folding/assists.ts): length of edge the hand holds (m). */
+  handSpan = 0;
+  /** Grabs on a stacked edge hold every layer there (domain/folding/pinch.ts). */
+  pinchEnabled = true;
+  /** Vertices where a pinch can reach under the layers, for `bundle`. */
+  private pinchEdge: { bundle: LevelBundle; edge: Uint8Array } | null = null;
   private readonly handles = new Map<HandleId, Handle>();
   private readonly faultListeners = new Set<(f: RuntimeFault) => void>();
   private readonly raycaster = new THREE.Raycaster();
@@ -97,9 +123,18 @@ export class NedoClothRuntime implements ClothRuntime {
   private nanReported = false;
   /** Simulated seconds advanced (for diagnostics and tests). */
   simTime = 0;
+  /** Per-vertex grab tint weight (0..1), painted on the cloth by its material. */
+  private tint = new Float32Array(0);
+  private tintAttr: THREE.BufferAttribute | null = null;
+  private tintKey = '';
+  private readonly tintColor = uniform(new THREE.Color(GRAB_TINT[0]));
+  private readonly tintStrength = uniform(0);
 
   constructor(private readonly stage: Stage) {
-    this.material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.9 });
+    this.material = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.9 });
+    // The cloth's own colour, blended toward the grab tint where a grab holds (see `previewGrab`).
+    const w = attribute<'float'>('grabTint', 'float').mul(this.tintStrength);
+    this.material.colorNode = mix(materialColor, this.tintColor, w);
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
@@ -227,6 +262,11 @@ export class NedoClothRuntime implements ClothRuntime {
     geom.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
     geom.setAttribute('uv', new THREE.BufferAttribute(geometry.uvs, 2));
     geom.setIndex(new THREE.BufferAttribute(geometry.triangles, 1));
+    this.tint = new Float32Array(n);
+    this.tintAttr = new THREE.BufferAttribute(this.tint, 1);
+    geom.setAttribute('grabTint', this.tintAttr);
+    this.tintKey = '';
+    this.tintStrength.value = 0;
     geom.computeVertexNormals();
     this.mesh.geometry.dispose();
     this.mesh.geometry = geom;
@@ -304,11 +344,22 @@ export class NedoClothRuntime implements ClothRuntime {
     // Force cap scales with garment weight so heavy towels can still be lifted.
     const mass = this.bundle.geometry.area * this.bundle.fabric.density;
     const maxForce = isPin ? 2.5 : Math.min(6, Math.max(1.2, mass * 9.81 * 2.5));
-    const grab = this.body.grab(vertex, [at.x, at.y, at.z], {
+    const radius = isPin ? 0.018 : this.bundle.manifest.grabRadius;
+    const options = {
       stiffness: isPin ? 600 : 220 * (maxForce / 1.2),
       maxForce,
       damping: 0.6,
-      radius: isPin ? 0.018 : this.bundle.manifest.grabRadius,
+      radius,
+    };
+    const grab = this.body.grab(vertex, [at.x, at.y, at.z], options);
+    const others = this.heldWith(vertex, radius, isPin);
+    const layers = others.map((v) => {
+      const p = this.proxyPositions;
+      const where: [number, number, number] = [p[v * 3]!, p[v * 3 + 1]!, p[v * 3 + 2]!];
+      return {
+        grab: this.body!.grab(v, where, options),
+        offset: new THREE.Vector3(...where).sub(at),
+      };
     });
     const reach = clampToReach(target[0], target[1], target[2]);
     const desired = reach ? new THREE.Vector3(...reach) : at.clone();
@@ -316,7 +367,89 @@ export class NedoClothRuntime implements ClothRuntime {
     // into the layers below, and the pin and the contact barrier then fight (the cloth shakes).
     if (isPin)
       desired.y = THREE.MathUtils.clamp(at.y, TABLE.topY + PIN_HEIGHT, TABLE.topY + PIN_MAX_HEIGHT);
-    this.handles.set(id, { grab, vertex, current: at, desired });
+    this.handles.set(id, {
+      grab,
+      vertex,
+      current: at,
+      desired,
+      layers,
+      anchors: [vertex, ...others],
+      layerCount: 1 + this.pinch(vertex, radius).length,
+    });
+  }
+
+  /**
+   * The other vertices a grab at `vertex` takes hold of. At a stacked edge the fingers close on
+   * every layer, not just the top one. With the hand span assist the hand also holds a stretch of
+   * the edge, each point pinched the same way.
+   */
+  private heldWith(vertex: number, radius: number, isPin: boolean): number[] {
+    const held = [...this.pinch(vertex, radius)];
+    if (!isPin) for (const v of this.spanPoints(vertex)) held.push(v, ...this.pinch(v, radius));
+    return [...new Set(held)].filter((v) => v !== vertex);
+  }
+
+  /**
+   * Tint the cloth the hand holds, or would hold if it grabbed `vertex` now (null: nothing under
+   * the pointer). Uses the same anchors as `grab` and the solver's own patch rule, and deepens the
+   * colour with the number of layers taken.
+   */
+  previewGrab(vertex: number | null): void {
+    if (!this.bundle || !this.tintAttr) return;
+    const held = this.handles.get('hand');
+    let anchors: number[] = [];
+    let layerCount = 1;
+    let strength = 0;
+    if (held) {
+      anchors = held.anchors;
+      layerCount = held.layerCount;
+      strength = TINT_HELD;
+    } else if (vertex !== null && vertex >= 0 && vertex < this.bundle.geometry.vertexCount) {
+      const radius = this.bundle.manifest.grabRadius;
+      anchors = [vertex, ...this.heldWith(vertex, radius, false)];
+      layerCount = 1 + this.pinch(vertex, radius).length;
+      strength = TINT_HOVER;
+    }
+    this.tintStrength.value = strength;
+    const key = strength ? `${layerCount}:${anchors.join(',')}` : '';
+    if (key === this.tintKey) return;
+    this.tintKey = key;
+    this.tintColor.value.setHex(GRAB_TINT[Math.min(layerCount, GRAB_TINT.length) - 1]!);
+    grabPatchWeights(this.bundle.geometry, anchors, this.bundle.manifest.grabRadius, this.tint);
+    // The solver weights fall off steeply (a neighbour holds ~10%): lift them so the whole held
+    // patch reads, not just the centre vertex under the ring.
+    for (let i = 0; i < this.tint.length; i++)
+      if (this.tint[i]! > 0) this.tint[i] = this.tint[i]! ** 0.35;
+    this.tintAttr.needsUpdate = true;
+  }
+
+  private spanPoints(vertex: number): number[] {
+    if (!this.bundle || this.handSpan <= 0) return [];
+    const all = spanVertices(this.bundle.geometry, vertex, this.handSpan);
+    const stride = Math.max(1, Math.ceil(all.length / SPAN_POINTS));
+    return all.filter((_, i) => i % stride === stride - 1);
+  }
+
+  private pinch(vertex: number, radius: number): number[] {
+    const bundle = this.bundle;
+    if (!bundle || !this.pinchEnabled) return [];
+    if (this.pinchEdge?.bundle !== bundle)
+      this.pinchEdge = { bundle, edge: boundaryMask(bundle.geometry) };
+    return pinchLayers(bundle.geometry, this.pinchEdge.edge, this.proxyPositions, vertex, {
+      radius,
+      depth: PINCH_DEPTH,
+      maxLayers: PINCH_LAYERS,
+    });
+  }
+
+  /** Move a handle's solver grabs to its current point. */
+  private place(h: Handle) {
+    const c = h.current;
+    h.grab.setTarget([c.x, c.y, c.z]);
+    // Pinched layers are held at the fingers' height: a fold turns the stack over, so a fixed
+    // vertical offset would drag the top layer through the others. Contact keeps them apart.
+    for (const l of h.layers)
+      l.grab.setTarget([c.x + l.offset.x, Math.max(TABLE.topY + 0.001, c.y), c.z + l.offset.z]);
   }
 
   moveHandle(id: HandleId, target: Vec3): void {
@@ -330,6 +463,7 @@ export class NedoClothRuntime implements ClothRuntime {
     const h = this.handles.get(id);
     if (!h) return;
     h.grab.release();
+    for (const l of h.layers) l.grab.release();
     this.handles.delete(id);
   }
 
@@ -375,7 +509,7 @@ export class NedoClothRuntime implements ClothRuntime {
         const low = Math.min(h.current.y, h.desired.y) - TABLE.topY < LOW_HANDLE_Y;
         const step = (low ? HANDLE_SPEED_LOW : HANDLE_SPEED) * simDt;
         h.current.lerp(h.desired, Math.min(1, step / d));
-        h.grab.setTarget([h.current.x, h.current.y, h.current.z]);
+        this.place(h);
         moved = true;
       }
     }

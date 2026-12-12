@@ -1,0 +1,462 @@
+/**
+ * GameSession: the single owner of game state.
+ *
+ * Explicit state machine: idle → loading → ready → playing → settling → scored → (retry | next |
+ * menu), plus error. Commands that are invalid for the current phase are rejected (return false).
+ * High-frequency cloth state stays in the runtime; the UI observes small immutable view
+ * snapshots via subscribe/getView (useSyncExternalStore-compatible).
+ */
+import type { ContentRepository, LevelBundle } from '../domain/bundle';
+import {
+  type BestRecord,
+  type LevelDef,
+  type PlayMode,
+  isUnlocked,
+  recordBest,
+  spawnFor,
+} from '../domain/progression/levels';
+import { evaluate as defaultEvaluate } from '../domain/scoring/evaluate';
+import type { ScoreBreakdown } from '../domain/scoring/types';
+import type {
+  AudioPort,
+  ClothRuntime,
+  Clock,
+  HandleId,
+  RuntimeFault,
+  SaveData,
+  SaveStore,
+  Settings,
+  Vec3,
+} from './ports';
+
+export type Phase = 'idle' | 'loading' | 'ready' | 'playing' | 'settling' | 'scored' | 'error';
+
+export type Command =
+  | { readonly type: 'grab'; readonly id: HandleId; readonly vertex: number; readonly target: Vec3 }
+  | { readonly type: 'move'; readonly id: HandleId; readonly target: Vec3 }
+  | { readonly type: 'release'; readonly id: HandleId }
+  | { readonly type: 'submit' }
+  | { readonly type: 'reset' }
+  | { readonly type: 'undo' }
+  | { readonly type: 'continue' };
+
+export interface LoggedCommand {
+  readonly seq: number;
+  readonly t: number;
+  readonly phase: Phase;
+  readonly type: Command['type'];
+  readonly accepted: boolean;
+}
+
+export interface SessionView {
+  readonly phase: Phase;
+  readonly mode: PlayMode | null;
+  readonly levelId: string | null;
+  readonly levelTitle: string | null;
+  readonly garmentName: string | null;
+  readonly startedAt: number | null;
+  readonly finishedAt: number | null;
+  readonly result: ScoreBreakdown | null;
+  readonly newBest: boolean;
+  readonly best: BestRecord | null;
+  readonly handles: readonly HandleId[];
+  readonly canUndo: boolean;
+  readonly tutorialStep: number | null;
+  readonly notice: string | null;
+  readonly error: string | null;
+  readonly settleElapsedMs: number;
+  readonly save: SaveData;
+}
+
+export interface SessionDeps {
+  readonly runtime: ClothRuntime;
+  readonly content: ContentRepository;
+  readonly store: SaveStore;
+  readonly clock: Clock;
+  readonly audio?: AudioPort;
+  readonly evaluate?: typeof defaultEvaluate;
+}
+
+/** Settle detection (wall-clock): p95/mean speed below threshold for QUIET_MS, else timeout. */
+export const SETTLE = {
+  pollMs: 120,
+  quietMs: 500,
+  timeoutMs: 8000,
+  p95: 0.012,
+  mean: 0.004,
+} as const;
+const MAX_UNDO = 15;
+const LOG_LIMIT = 2000;
+
+export class GameSession {
+  private view: SessionView;
+  private readonly listeners = new Set<() => void>();
+  private bundle: LevelBundle | null = null;
+  private seq = 0;
+  private attempt = 0;
+  private readonly undoStack: Float32Array[] = [];
+  private readonly log: LoggedCommand[] = [];
+  private readonly offFault: () => void;
+
+  constructor(private readonly deps: SessionDeps) {
+    this.view = {
+      phase: 'idle',
+      mode: null,
+      levelId: null,
+      levelTitle: null,
+      garmentName: null,
+      startedAt: null,
+      finishedAt: null,
+      result: null,
+      newBest: false,
+      best: null,
+      handles: [],
+      canUndo: false,
+      tutorialStep: null,
+      notice: null,
+      error: null,
+      settleElapsedMs: 0,
+      save: deps.store.load(),
+    };
+    this.offFault = deps.runtime.onFault((f) => this.handleFault(f));
+  }
+
+  // --- observation -------------------------------------------------------------
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  getView = (): SessionView => this.view;
+
+  /** Bounded command log for debugging and future replay. */
+  actionLog(): readonly LoggedCommand[] {
+    return this.log;
+  }
+
+  elapsedMs(): number {
+    const v = this.view;
+    if (v.startedAt === null) return 0;
+    return (v.finishedAt ?? this.deps.clock.now()) - v.startedAt;
+  }
+
+  levels(): readonly LevelDef[] {
+    return this.deps.content.levels();
+  }
+
+  isUnlocked(levelId: string): boolean {
+    const level = this.levels().find((l) => l.id === levelId);
+    return !!level && isUnlocked(level, this.view.save.bests);
+  }
+
+  currentBundle(): LevelBundle | null {
+    return this.bundle;
+  }
+
+  private set(patch: Partial<SessionView>) {
+    this.view = { ...this.view, ...patch };
+    for (const l of this.listeners) l();
+  }
+
+  // --- lifecycle ---------------------------------------------------------------
+  async start(levelId: string, mode: PlayMode): Promise<boolean> {
+    if (this.view.phase === 'loading' || this.view.phase === 'settling') return false;
+    if (mode === 'challenge' && !this.isUnlocked(levelId)) return false;
+    const attempt = ++this.attempt;
+    this.set({
+      phase: 'loading',
+      mode,
+      levelId,
+      result: null,
+      newBest: false,
+      error: null,
+      notice: null,
+      handles: [],
+      startedAt: null,
+      finishedAt: null,
+    });
+    try {
+      const bundle = this.deps.content.bundle(levelId);
+      const seed = mode === 'challenge' ? 1 : Math.floor(this.deps.clock.now()) >>> 0;
+      await this.deps.runtime.load(bundle, spawnFor(bundle.level, seed));
+      if (attempt !== this.attempt) return false;
+      this.bundle = bundle;
+      this.undoStack.length = 0;
+      this.set({
+        phase: 'ready',
+        levelTitle: bundle.level.title,
+        garmentName: bundle.manifest.name,
+        best: this.view.save.bests[levelId] ?? null,
+        canUndo: false,
+        tutorialStep: bundle.level.tutorial ? 0 : null,
+      });
+      return true;
+    } catch (e) {
+      if (attempt === this.attempt) this.set({ phase: 'error', error: messageOf(e) });
+      return false;
+    }
+  }
+
+  exitToMenu(): void {
+    this.attempt++;
+    this.deps.runtime.releaseAll();
+    this.set({
+      phase: 'idle',
+      handles: [],
+      result: null,
+      tutorialStep: null,
+      notice: null,
+      error: null,
+    });
+  }
+
+  async retry(): Promise<boolean> {
+    const { levelId, mode } = this.view;
+    if (!levelId || !mode) return false;
+    if (this.view.phase === 'error') return this.start(levelId, mode);
+    if (!this.dispatch({ type: 'reset' })) return false;
+    return true;
+  }
+
+  /** Next level in list order (unlocked), or null. */
+  nextLevelId(): string | null {
+    const levels = this.levels();
+    const i = levels.findIndex((l) => l.id === this.view.levelId);
+    for (let k = i + 1; k < levels.length; k++)
+      if (isUnlocked(levels[k]!, this.view.save.bests)) return levels[k]!.id;
+    return null;
+  }
+
+  tutorialNext(): void {
+    const steps = this.bundle?.level.tutorial;
+    const i = this.view.tutorialStep;
+    if (!steps || i === null) return;
+    this.set({ tutorialStep: i + 1 < steps.length ? i + 1 : null });
+  }
+
+  dismissNotice(): void {
+    if (this.view.notice) this.set({ notice: null });
+  }
+
+  updateSettings(patch: Partial<Settings>): void {
+    const save = { ...this.view.save, settings: { ...this.view.save.settings, ...patch } };
+    this.deps.store.save(save);
+    this.set({ save });
+  }
+
+  resetProgress(): void {
+    const save: SaveData = { ...this.view.save, bests: {}, tutorialDone: false };
+    this.deps.store.save(save);
+    this.set({ save, best: null });
+  }
+
+  dispose(): void {
+    this.attempt++;
+    this.offFault();
+    this.listeners.clear();
+  }
+
+  // --- commands ----------------------------------------------------------------
+  dispatch(cmd: Command): boolean {
+    const accepted = this.apply(cmd);
+    if (cmd.type !== 'move') {
+      this.log.push({
+        seq: ++this.seq,
+        t: this.deps.clock.now(),
+        phase: this.view.phase,
+        type: cmd.type,
+        accepted,
+      });
+      if (this.log.length > LOG_LIMIT) this.log.splice(0, this.log.length - LOG_LIMIT);
+    } else this.seq++;
+    return accepted;
+  }
+
+  private apply(cmd: Command): boolean {
+    const { phase } = this.view;
+    const rt = this.deps.runtime;
+    const interactive = phase === 'ready' || phase === 'playing';
+    switch (cmd.type) {
+      case 'grab': {
+        if (!interactive) return false;
+        if (this.view.handles.includes(cmd.id)) return false;
+        if (cmd.id === 'hand' && this.view.mode === 'practice') {
+          const cp = rt.checkpoint();
+          if (cp) {
+            this.undoStack.push(cp);
+            if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
+          }
+        }
+        rt.grab(cmd.id, cmd.vertex, cmd.target);
+        this.deps.audio?.play(cmd.id === 'hand' ? 'grab' : 'pin');
+        const patch: { -readonly [K in keyof SessionView]?: SessionView[K] } = {
+          handles: [...this.view.handles, cmd.id],
+          canUndo: this.undoStack.length > 0,
+          notice: null,
+        };
+        if (phase === 'ready') {
+          patch.phase = 'playing';
+          patch.startedAt = this.deps.clock.now();
+        }
+        this.set(patch);
+        if (cmd.id === 'hand') this.advanceTutorial('grab');
+        return true;
+      }
+      case 'move': {
+        if (!interactive || !this.view.handles.includes(cmd.id)) return false;
+        rt.moveHandle(cmd.id, cmd.target);
+        return true;
+      }
+      case 'release': {
+        if (!this.view.handles.includes(cmd.id)) return false;
+        rt.releaseHandle(cmd.id);
+        this.deps.audio?.play('release');
+        this.set({ handles: this.view.handles.filter((h) => h !== cmd.id) });
+        if (cmd.id === 'hand') this.advanceTutorial('release');
+        return true;
+      }
+      case 'reset': {
+        if (!(interactive || phase === 'settling' || phase === 'scored')) return false;
+        this.attempt++;
+        rt.reset();
+        this.undoStack.length = 0;
+        this.set({
+          phase: 'ready',
+          handles: [],
+          startedAt: null,
+          finishedAt: null,
+          result: null,
+          newBest: false,
+          canUndo: false,
+          settleElapsedMs: 0,
+          tutorialStep: this.bundle?.level.tutorial ? 0 : null,
+        });
+        return true;
+      }
+      case 'undo': {
+        if (phase !== 'playing' || this.view.mode !== 'practice') return false;
+        const cp = this.undoStack.pop();
+        if (!cp) return false;
+        rt.restore(cp);
+        this.set({ handles: [], canUndo: this.undoStack.length > 0 });
+        return true;
+      }
+      case 'submit': {
+        if (phase !== 'playing') return false;
+        rt.releaseAll();
+        this.deps.audio?.play('submit');
+        this.set({
+          phase: 'settling',
+          handles: [],
+          settleElapsedMs: 0,
+          finishedAt: this.deps.clock.now(),
+        });
+        this.advanceTutorial('submit');
+        void this.settleAndScore(++this.attempt);
+        return true;
+      }
+      case 'continue': {
+        // Keep folding after a result: always in practice, or when the attempt was not scorable.
+        if (phase !== 'scored') return false;
+        if (this.view.mode !== 'practice' && this.view.result?.valid) return false;
+        this.set({ phase: 'playing', result: null, finishedAt: null });
+        return true;
+      }
+    }
+  }
+
+  private advanceTutorial(event: 'grab' | 'release' | 'submit') {
+    const steps = this.bundle?.level.tutorial;
+    const i = this.view.tutorialStep;
+    if (!steps || i === null) return;
+    if (steps[i]?.waitFor === event) this.tutorialNext();
+  }
+
+  private async settleAndScore(attempt: number): Promise<void> {
+    const { clock, runtime } = this.deps;
+    const bundle = this.bundle!;
+    const gen = runtime.generation;
+    const t0 = clock.now();
+    let quietSince: number | null = null;
+    try {
+      for (;;) {
+        await clock.delay(SETTLE.pollMs);
+        if (attempt !== this.attempt) return;
+        const m = await runtime.readMotion();
+        if (attempt !== this.attempt || m.generation !== gen) return;
+        const now = clock.now();
+        const quiet = m.p95 < SETTLE.p95 && m.mean < SETTLE.mean;
+        quietSince = quiet ? (quietSince ?? now) : null;
+        this.set({ settleElapsedMs: now - t0 });
+        if (quietSince !== null && now - quietSince >= SETTLE.quietMs) break;
+        if (now - t0 >= SETTLE.timeoutMs) break;
+      }
+      const snapshot = await runtime.readSnapshot();
+      if (attempt !== this.attempt || snapshot.generation !== gen) return;
+      const result = (this.deps.evaluate ?? defaultEvaluate)(bundle.evaluation, snapshot);
+      this.finishAttempt(result);
+    } catch (e) {
+      if (attempt === this.attempt) this.set({ phase: 'error', error: messageOf(e) });
+    }
+  }
+
+  private finishAttempt(result: ScoreBreakdown) {
+    const { mode, levelId } = this.view;
+    let save = this.view.save;
+    let newBest = false;
+    if (result.valid && levelId && this.bundle) {
+      if (mode === 'challenge') {
+        const rec: BestRecord = {
+          quality: result.quality,
+          points: result.points,
+          medal: result.medal,
+          timeMs: this.elapsedMs(),
+          profileId: result.profileId ?? '',
+          rulesetVersion: result.rulesetVersion,
+          garmentVersion: this.bundle.manifest.version,
+          at: new Date(this.deps.clock.now()).toISOString(),
+        };
+        const r = recordBest(save.bests, levelId, rec);
+        newBest = r.improved;
+        save = { ...save, bests: r.bests };
+      }
+      if (this.bundle.level.tutorial && result.medal !== 'none')
+        save = { ...save, tutorialDone: true };
+      if (save !== this.view.save) this.deps.store.save(save);
+    }
+    this.deps.audio?.play(
+      !result.valid || result.medal === 'none' ? 'fail' : newBest ? 'medal' : 'success',
+    );
+    this.set({
+      phase: 'scored',
+      result,
+      save,
+      newBest,
+      best: levelId ? (save.bests[levelId] ?? null) : null,
+      tutorialStep: null,
+    });
+  }
+
+  private handleFault(f: RuntimeFault) {
+    if (f.kind === 'nan' && (this.view.phase === 'playing' || this.view.phase === 'ready')) {
+      this.attempt++;
+      this.deps.runtime.reset();
+      this.undoStack.length = 0;
+      this.set({
+        phase: 'ready',
+        handles: [],
+        startedAt: null,
+        finishedAt: null,
+        canUndo: false,
+        notice: 'The cloth simulation glitched, so the garment was reset.',
+      });
+      return;
+    }
+    this.attempt++;
+    this.set({ phase: 'error', handles: [], error: f.message });
+  }
+}
+
+function messageOf(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}

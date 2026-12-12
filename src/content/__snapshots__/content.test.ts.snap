@@ -1,0 +1,5 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`garment hand-towel > has a stable geometry fingerprint 1`] = `"456v-830t-e31dac71"`;
+
+exports[`garment handkerchief > has a stable geometry fingerprint 1`] = `"385v-696t-b2a6c933"`;

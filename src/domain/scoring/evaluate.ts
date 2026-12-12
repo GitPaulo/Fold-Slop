@@ -60,7 +60,7 @@ export const TOLERANCES = {
   alignTolFrac: 0.12,
   pairSlack: 0.03,
   pairMinDy: 0.0005,
-  stepPass: 0.5,
+  stepPass: 0.75,
   offTableFrac: 0.01,
   penetrationDepth: 0.006,
   penetrationFrac: 0.01,

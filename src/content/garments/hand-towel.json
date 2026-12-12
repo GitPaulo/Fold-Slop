@@ -1,0 +1,84 @@
+{
+  "format": 1,
+  "id": "hand-towel",
+  "version": 1,
+  "name": "Hand towel",
+  "tier": "tutorial",
+  "fabric": "terry",
+  "resolution": 0.02,
+  "outline": [
+    { "at": [-0.25, -0.15], "name": "top-left" },
+    { "at": [-0.25, 0.15], "name": "bottom-left" },
+    { "at": [0.25, 0.15], "name": "bottom-right" },
+    { "at": [0.25, -0.15], "name": "top-right" }
+  ],
+  "symmetries": ["mirrorX", "mirrorZ"],
+  "grabRadius": 0.025,
+  "profiles": [
+    {
+      "id": "half-half",
+      "name": "Half, then half",
+      "steps": [
+        {
+          "label": "Fold in half",
+          "hint": "Carry one short edge over onto the other short edge",
+          "a": [0, 0.2],
+          "b": [0, -0.2]
+        },
+        {
+          "label": "Fold in half again",
+          "hint": "Fold the near edge up onto the far edge",
+          "a": [-0.3, 0],
+          "b": [0.3, 0]
+        }
+      ]
+    }
+  ],
+  "decor": [
+    {
+      "kind": "line",
+      "points": [
+        [-0.2, -0.15],
+        [-0.2, 0.15]
+      ],
+      "width": 0.012,
+      "tone": "trim"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [0.2, -0.15],
+        [0.2, 0.15]
+      ],
+      "width": 0.012,
+      "tone": "trim"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [-0.215, -0.15],
+        [-0.215, 0.15]
+      ],
+      "width": 0.003,
+      "tone": "accent"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [0.215, -0.15],
+        [0.215, 0.15]
+      ],
+      "width": 0.003,
+      "tone": "accent"
+    }
+  ],
+  "colours": [
+    { "id": "sage", "name": "Sage", "base": "#a9c4a2", "trim": "#5f8458", "accent": "#f1ede4" },
+    { "id": "sand", "name": "Sand", "base": "#e6d6b8", "trim": "#a88b5a", "accent": "#fbf8f2" }
+  ],
+  "provenance": {
+    "author": "Fold Slop",
+    "licence": "MIT",
+    "notes": "Procedural pattern authored in-repo."
+  }
+}

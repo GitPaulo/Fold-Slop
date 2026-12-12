@@ -1,6 +1,8 @@
 # Fold Slop
 
-I tried one-shotting a game concept using [NeDO])https://zhoujingyu.com/nedo/) to experiment if agents can do everything by themselves, [all code written by AI](docs/credits.md). I didn't write jack shit.
+I tried one-shotting a game concept using [NeDO](https://zhoujingyu.com/nedo/) to experiment if agents can do everything by themselves.
+
+[All code written by AI](docs/credits.md). I didn't write jack shit.
 
 ### Slop meter
 

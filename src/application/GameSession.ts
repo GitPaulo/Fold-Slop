@@ -65,6 +65,8 @@ export interface SessionView {
   readonly notice: string | null;
   readonly error: string | null;
   readonly settleElapsedMs: number;
+  /** Folding is on hold (pause menu open): cloth commands are refused and the clock stops. */
+  readonly paused: boolean;
   readonly save: SaveData;
 }
 
@@ -99,6 +101,9 @@ export class GameSession {
   private bundle: LevelBundle | null = null;
   private seq = 0;
   private attempt = 0;
+  private pausedAt: number | null = null;
+  /** Paused time since `startedAt`, excluded from the attempt's time. */
+  private pausedMs = 0;
   private readonly undoStack: Float32Array[] = [];
   private readonly log: LoggedCommand[] = [];
   private readonly offFault: () => void;
@@ -121,6 +126,7 @@ export class GameSession {
       notice: null,
       error: null,
       settleElapsedMs: 0,
+      paused: false,
       save: deps.store.load(),
     };
     this.offFault = deps.runtime.onFault((f) => this.handleFault(f));
@@ -139,10 +145,40 @@ export class GameSession {
     return this.log;
   }
 
+  /** Folding time of the current attempt, excluding time spent paused. */
   elapsedMs(): number {
     const v = this.view;
     if (v.startedAt === null) return 0;
-    return (v.finishedAt ?? this.deps.clock.now()) - v.startedAt;
+    const end = v.finishedAt ?? this.deps.clock.now();
+    return end - v.startedAt - this.pausedMs - this.pausedSince(v.startedAt, end);
+  }
+
+  private pausedSince(startedAt: number | null, now: number): number {
+    if (this.pausedAt === null || startedAt === null) return 0;
+    return Math.max(0, now - Math.max(this.pausedAt, startedAt));
+  }
+
+  /** Put folding on hold and let go of the cloth. Only while folding; false otherwise. */
+  pause(): boolean {
+    const { phase, paused } = this.view;
+    if (paused || (phase !== 'ready' && phase !== 'playing')) return false;
+    this.pausedAt = this.deps.clock.now();
+    this.deps.runtime.releaseAll();
+    this.set({ paused: true, handles: [] });
+    return true;
+  }
+
+  resume(): boolean {
+    if (!this.view.paused) return false;
+    this.pausedMs += this.pausedSince(this.view.startedAt, this.deps.clock.now());
+    this.pausedAt = null;
+    this.set({ paused: false });
+    return true;
+  }
+
+  private clearPause() {
+    this.pausedAt = null;
+    this.pausedMs = 0;
   }
 
   levels(): readonly LevelDef[] {
@@ -168,6 +204,7 @@ export class GameSession {
     if (this.view.phase === 'loading' || this.view.phase === 'settling') return false;
     if (mode === 'challenge' && !this.isUnlocked(levelId)) return false;
     const attempt = ++this.attempt;
+    this.clearPause();
     this.set({
       phase: 'loading',
       mode,
@@ -179,6 +216,7 @@ export class GameSession {
       handles: [],
       startedAt: null,
       finishedAt: null,
+      paused: false,
     });
     try {
       const bundle = this.deps.content.bundle(levelId);
@@ -205,6 +243,7 @@ export class GameSession {
   exitToMenu(): void {
     this.attempt++;
     this.deps.runtime.releaseAll();
+    this.clearPause();
     this.set({
       phase: 'idle',
       handles: [],
@@ -212,6 +251,7 @@ export class GameSession {
       tutorialStep: null,
       notice: null,
       error: null,
+      paused: false,
     });
   }
 
@@ -285,7 +325,9 @@ export class GameSession {
   private apply(cmd: Command): boolean {
     const { phase } = this.view;
     const rt = this.deps.runtime;
-    const interactive = phase === 'ready' || phase === 'playing';
+    const folding = phase === 'ready' || phase === 'playing';
+    // Paused: the cloth is on hold, but releasing and starting over are still allowed.
+    const interactive = folding && !this.view.paused;
     switch (cmd.type) {
       case 'grab': {
         if (!interactive) return false;
@@ -326,12 +368,14 @@ export class GameSession {
         return true;
       }
       case 'reset': {
-        if (!(interactive || phase === 'settling' || phase === 'scored')) return false;
+        if (!(folding || phase === 'settling' || phase === 'scored')) return false;
         this.attempt++;
         rt.reset();
         this.undoStack.length = 0;
+        this.clearPause();
         this.set({
           phase: 'ready',
+          paused: false,
           handles: [],
           startedAt: null,
           finishedAt: null,
@@ -344,7 +388,7 @@ export class GameSession {
         return true;
       }
       case 'undo': {
-        if (phase !== 'playing' || this.view.mode !== 'practice') return false;
+        if (phase !== 'playing' || !interactive || this.view.mode !== 'practice') return false;
         const cp = this.undoStack.pop();
         if (!cp) return false;
         rt.restore(cp);
@@ -352,7 +396,7 @@ export class GameSession {
         return true;
       }
       case 'submit': {
-        if (phase !== 'playing') return false;
+        if (phase !== 'playing' || !interactive) return false;
         rt.releaseAll();
         this.deps.audio?.play('submit');
         this.set({

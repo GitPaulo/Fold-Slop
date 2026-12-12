@@ -1,3 +1,58 @@
+/*
+ * Global layer: design tokens ("care label" look), base element styles and the full-screen
+ * stage/overlay frame. Component styles live next to their components as CSS modules.
+ */
+@import '@fontsource-variable/bricolage-grotesque/opsz.css';
+@import '@fontsource/atkinson-hyperlegible/latin-400.css';
+@import '@fontsource/atkinson-hyperlegible/latin-700.css';
+@import '@fontsource/ibm-plex-mono/latin-500.css';
+@import '@fontsource/ibm-plex-mono/latin-600.css';
+
+:root {
+  /* Ink and label stock */
+  --fs-ink: #1b2a4a;
+  --fs-ink-2: #3b4660;
+  --fs-muted: #5a6378;
+  --fs-on-ink-muted: #c9d3e6;
+  --fs-label: #ffffff;
+  --fs-paper: #f7f6f2;
+  --fs-mist: #f1f3f7;
+  --fs-line: rgba(27, 42, 74, 0.14);
+  --fs-stitch: rgba(27, 42, 74, 0.26);
+  --fs-disabled-bg: #e3e6ec;
+  --fs-disabled-fg: #4a5468;
+
+  /* One accent: the stitch. Use --fs-accent for shapes, --fs-accent-text for text. */
+  --fs-accent: #e0562b;
+  --fs-accent-text: #b8401c;
+  --fs-accent-soft: #fbe4db;
+  --fs-accent-ink: #8f3014;
+
+  /* Medal seals: fill and ring */
+  --fs-bronze: #d49b6a;
+  --fs-bronze-ring: #9a6234;
+  --fs-silver: #c8ced5;
+  --fs-silver-ring: #7d8792;
+  --fs-gold: #e3b33c;
+  --fs-gold-ring: #b8891b;
+  --fs-perfect-text: #f3d27a;
+
+  /* Scrim over the 3D table behind full-screen menus */
+  --fs-scrim: rgba(24, 20, 30, 0.55);
+
+  --fs-font-display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  --fs-font-body: 'Atkinson Hyperlegible', system-ui, sans-serif;
+  --fs-font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  --fs-radius-sm: 6px;
+  --fs-radius: 10px;
+  --fs-radius-lg: 12px;
+  --fs-shadow-tag: 0 14px 30px rgba(40, 22, 6, 0.28);
+  --fs-shadow-chip: 0 1px 0 rgba(27, 42, 74, 0.2), 0 4px 12px rgba(40, 25, 10, 0.18);
+  --fs-edge: 16px;
+  --fs-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 html,
 body,
 #root {
@@ -5,6 +60,17 @@ body,
   margin: 0;
   overflow: hidden;
   background: #e8dfd2;
+}
+
+body {
+  font-family: var(--fs-font-body);
+  color: var(--fs-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 3px solid var(--fs-accent);
+  outline-offset: 3px;
 }
 
 .stage-host {
@@ -30,60 +96,43 @@ body,
   pointer-events: auto;
 }
 
-.glass {
-  background: rgba(250, 247, 242, 0.86);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 10px 40px rgba(60, 45, 25, 0.16);
-}
-
-.menu-panel {
-  position: absolute;
-  left: clamp(16px, 4vw, 64px);
-  top: 50%;
-  transform: translateY(-50%);
-  width: min(460px, calc(100vw - 32px));
-  max-height: calc(100vh - 48px);
-  overflow: auto;
-}
-
-.hud-top {
-  position: absolute;
-  top: 16px;
-  left: 16px;
-  right: 16px;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  pointer-events: none;
-}
-
-.hud-top > * {
-  pointer-events: auto;
-}
-
-.hud-bottom {
-  position: absolute;
-  bottom: 18px;
-  left: 50%;
-  transform: translateX(-50%);
-}
-
-.side-card {
-  position: absolute;
-  right: 16px;
-  bottom: 18px;
-  width: min(340px, calc(100vw - 32px));
+/* Small caps-like label above a value or title. One item per eyebrow: never join with dots. */
+.eyebrow {
+  font: 600 11px/1.2 var(--fs-font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fs-muted);
 }
 
 .tabular {
   font-variant-numeric: tabular-nums;
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* Set by the app when the player turns reduced motion on in Settings. */
+[data-reduced-motion='true'] *,
+[data-reduced-motion='true'] *::before,
+[data-reduced-motion='true'] *::after {
+  transition: none !important;
+  animation: none !important;
 }

@@ -1,0 +1,303 @@
+.root {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 16px;
+  padding: var(--fs-edge);
+}
+
+.header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.title {
+  margin: 0 auto 0 8px;
+  font: 800 32px/1 var(--fs-font-display);
+  color: #fff;
+}
+
+/* Challenge | Practice */
+.modes {
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--fs-paper);
+  box-shadow: var(--fs-shadow-chip);
+}
+
+.mode {
+  min-height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fs-ink);
+  font: 700 15px/1 var(--fs-font-body);
+  cursor: pointer;
+}
+
+.mode[aria-checked='true'] {
+  background: var(--fs-ink);
+  color: #fff;
+}
+
+/* Lines on the left, the selected garment on the right. */
+.body {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
+  gap: 32px;
+  min-height: 0;
+  max-width: 1320px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* --- washing lines ------------------------------------------------------------- */
+.rack {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(14px, 3vh, 30px);
+  min-height: 0;
+}
+
+.line {
+  position: relative;
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: start;
+  /* The rope, behind the pegs. */
+  background: linear-gradient(#d9ccb6, #d9ccb6) 84px 6px / 100% 2px no-repeat;
+}
+
+.lineLabel {
+  padding-top: 0;
+  font: 600 11px/14px var(--fs-font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 14px;
+  padding: 6px 0 0 12px;
+}
+
+.tag {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 108px;
+  height: clamp(112px, 15vh, 132px);
+  padding: 0 6px 8px;
+  border: 0;
+  background: var(--fs-label);
+  color: var(--fs-ink);
+  font: 700 13px/1.15 var(--fs-font-body);
+  box-shadow: 0 6px 14px rgba(30, 18, 6, 0.3);
+  cursor: pointer;
+  transform-origin: 50% 0;
+  transition: transform 160ms var(--fs-ease-out);
+}
+
+.tag:hover {
+  transform: rotate(-2deg);
+}
+
+.tag[aria-checked='true'] {
+  transform: translateY(3px);
+  box-shadow:
+    0 0 0 3px #fff,
+    0 0 0 6px var(--fs-ink),
+    0 12px 24px rgba(30, 18, 6, 0.4);
+}
+
+.tag[data-locked] {
+  background: var(--fs-mist);
+  color: var(--fs-ink-2);
+}
+
+.tagBand {
+  align-self: stretch;
+  height: 7px;
+  margin: 0 -6px 4px;
+  background: var(--fs-ink);
+}
+
+.tag[data-locked] .tagBand {
+  background: var(--fs-muted);
+}
+
+.peg {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  width: 9px;
+  height: 16px;
+  margin-left: -4.5px;
+  border-radius: 2px;
+  background: #c9a777;
+  box-shadow: inset -3px 0 0 rgba(0, 0, 0, 0.12);
+}
+
+.tagTitle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  text-align: center;
+}
+
+.tagStatus {
+  display: inline-flex;
+  height: 18px;
+  align-items: center;
+  color: var(--fs-ink-2);
+}
+
+/* --- details ------------------------------------------------------------------- */
+.details {
+  align-self: center;
+  max-height: 100%;
+  overflow: auto;
+}
+
+.detailsBody {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.levelName {
+  margin: 4px 0 2px;
+  font: 800 30px/1.05 var(--fs-font-display);
+}
+
+.blurb {
+  margin: 0;
+  color: var(--fs-ink-2);
+  line-height: 1.4;
+}
+
+.howTo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+}
+
+.badge {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--fs-ink);
+  color: #fff;
+  font: 600 12px/1 var(--fs-font-mono);
+}
+
+.side {
+  padding-top: 16px;
+  border-top: 1.5px dashed var(--fs-stitch);
+}
+
+.medals {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.medals li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fs-ink-2);
+}
+
+.medals li[data-earned] {
+  color: var(--fs-ink);
+  font-weight: 700;
+}
+
+.medalMin {
+  margin-left: auto;
+  font: 600 14px/1 var(--fs-font-mono);
+}
+
+.best {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 14px 0 0;
+}
+
+.bestValue {
+  font: 800 22px/1 var(--fs-font-display);
+}
+
+.perfect {
+  font: 600 11px/1 var(--fs-font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fs-accent-text);
+}
+
+.note {
+  margin: 10px 0 0;
+  color: var(--fs-ink-2);
+}
+
+.playRow {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.lockedNote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 700;
+  color: var(--fs-ink-2);
+}
+
+/* Narrow windows: panel under the lines. */
+@media (max-width: 980px) {
+  .body {
+    grid-template-columns: 1fr;
+    overflow: auto;
+  }
+}

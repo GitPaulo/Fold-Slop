@@ -24,6 +24,9 @@
     "ship": "node tools/ship.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "5.3.2",
+    "@fontsource/atkinson-hyperlegible": "5.3.1",
+    "@fontsource/ibm-plex-mono": "5.3.2",
     "@mantine/core": "9.9.1",
     "@mantine/hooks": "9.9.1",
     "nedo-web-sim": "0.6.0",

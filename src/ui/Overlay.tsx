@@ -1,49 +1,76 @@
-/** Phase router for everything drawn over the 3D table, plus app-wide modals and shortcuts. */
-import { Notification } from '@mantine/core';
-import { useCallback, useState } from 'react';
+/**
+ * Phase router for everything drawn over the 3D table. Owns menu navigation and the two
+ * app-wide dialogs (How to play, Settings) and offers them to screens through UiContext.
+ * Keyboard shortcuts are declared by each screen, not here.
+ */
+import { useEffect, useMemo, useState } from 'react';
+import type { PlayMode } from '../domain/progression/levels';
 import { useGame, useSessionView } from './GameContext';
+import { UiContext, type UiApi } from './UiContext';
 import { HelpModal } from './components/HelpModal';
+import { Notice } from './components/Notice';
 import { SettingsModal } from './components/SettingsModal';
+import { progressOf } from './progress';
+import { ErrorScreen } from './screens/ErrorScreen';
 import { Hud } from './screens/Hud';
 import { LevelSelect } from './screens/LevelSelect';
 import { LoadingCard } from './screens/LoadingCard';
 import { MainMenu } from './screens/MainMenu';
+import { PauseMenu } from './screens/PauseMenu';
 import { Results } from './screens/Results';
-import { ErrorScreen } from './screens/ErrorScreen';
-import { useShortcuts } from './useShortcuts';
-import type { PlayMode } from '../domain/progression/levels';
 
-export type MenuPage =
-  { readonly page: 'main' } | { readonly page: 'levels'; readonly mode: PlayMode };
+type MenuPage = { readonly page: 'main' } | { readonly page: 'levels'; readonly mode: PlayMode };
 
 export function Overlay() {
   const game = useGame();
+  const { session } = game;
   const view = useSessionView();
   const [menu, setMenu] = useState<MenuPage>({ page: 'main' });
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
-  const modalOpen = settingsOpen || helpOpen;
+  const [selected, setSelected] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<'help' | 'settings' | null>(null);
 
-  const openHelp = useCallback(() => setHelpOpen(true), []);
-  useShortcuts({ disabled: modalOpen, openHelp });
+  const ui = useMemo<UiApi>(
+    () => ({
+      modalOpen: dialog !== null,
+      openHelp: () => setDialog('help'),
+      openSettings: () => setDialog('settings'),
+    }),
+    [dialog],
+  );
 
-  const toMenu = (page: MenuPage = { page: 'main' }) => {
-    game.session.exitToMenu();
-    setMenu(page);
+  // Reduced motion (Settings or system) also turns off UI animation: styles.css keys off this.
+  const reduced = game.reducedMotion();
+  useEffect(() => {
+    document.documentElement.dataset.reducedMotion = String(reduced);
+  }, [reduced]);
+
+  const toLevels = () => {
+    if (view.levelId) setSelected(view.levelId);
+    session.exitToMenu();
+    setMenu({ page: 'levels', mode: view.mode ?? 'challenge' });
   };
+
+  // The level shown first in Levels: the one just played, else the one to continue.
+  const levelsSelected =
+    selected ??
+    view.levelId ??
+    progressOf(session.levels(), view.save.bests, view.save.tutorialDone).continueLevel?.id ??
+    session.levels()[0]!.id;
 
   let body: React.ReactNode = null;
   switch (view.phase) {
     case 'idle':
       body =
         menu.page === 'main' ? (
-          <MainMenu
-            onPlay={(mode) => setMenu({ page: 'levels', mode })}
-            onSettings={() => setSettingsOpen(true)}
-            onHelp={openHelp}
-          />
+          <MainMenu onLevels={(mode) => setMenu({ page: 'levels', mode })} />
         ) : (
-          <LevelSelect mode={menu.mode} onBack={() => setMenu({ page: 'main' })} />
+          <LevelSelect
+            mode={menu.mode}
+            selectedId={levelsSelected}
+            onSelect={setSelected}
+            onMode={(mode) => setMenu({ page: 'levels', mode })}
+            onBack={() => setMenu({ page: 'main' })}
+          />
         );
       break;
     case 'loading':
@@ -53,53 +80,40 @@ export function Overlay() {
     case 'playing':
     case 'settling':
       body = (
-        <Hud
-          onMenu={() => toMenu(view.mode ? { page: 'levels', mode: view.mode } : { page: 'main' })}
-          onSettings={() => setSettingsOpen(true)}
-          onHelp={openHelp}
-        />
+        <>
+          {/* While paused, the HUD is out of reach (no Tab, no clicks) behind the dialog. */}
+          <div inert={view.paused}>
+            <Hud />
+          </div>
+          {view.paused && <PauseMenu onLevels={toLevels} />}
+        </>
       );
       break;
     case 'scored':
-      body = (
-        <Results
-          onMenu={() => toMenu(view.mode ? { page: 'levels', mode: view.mode } : { page: 'main' })}
-        />
-      );
+      body = <Results onLevels={toLevels} />;
       break;
     case 'error':
       body = (
         <ErrorScreen
           message={view.error ?? 'Unknown error'}
-          onRetry={() => void game.session.retry()}
-          onMenu={() => toMenu()}
+          onRetry={() => void session.retry()}
+          onMenu={() => {
+            session.exitToMenu();
+            setMenu({ page: 'main' });
+          }}
         />
       );
       break;
   }
 
   return (
-    <div className="overlay">
-      {body}
-      {view.notice && (
-        <Notification
-          role="status"
-          color="yellow"
-          title="Heads up"
-          onClose={() => game.session.dismissNotice()}
-          style={{
-            position: 'absolute',
-            top: 80,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            maxWidth: 420,
-          }}
-        >
-          {view.notice}
-        </Notification>
-      )}
-      <SettingsModal opened={settingsOpen} onClose={() => setSettingsOpen(false)} />
-      <HelpModal opened={helpOpen} onClose={() => setHelpOpen(false)} />
-    </div>
+    <UiContext.Provider value={ui}>
+      <div className="overlay">
+        {body}
+        {view.notice && <Notice message={view.notice} onClose={() => session.dismissNotice()} />}
+        <SettingsModal opened={dialog === 'settings'} onClose={() => setDialog(null)} />
+        <HelpModal opened={dialog === 'help'} onClose={() => setDialog(null)} />
+      </div>
+    </UiContext.Provider>
   );
 }

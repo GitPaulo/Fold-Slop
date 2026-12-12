@@ -1,0 +1,77 @@
+.goal {
+  margin: 0 0 16px;
+  font-size: 17px;
+  line-height: 1.45;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+
+.table th,
+.table td {
+  padding: 7px 8px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table thead th {
+  font: 600 11px/1 var(--fs-font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fs-muted);
+}
+
+.table tbody tr + tr {
+  border-top: 1px solid var(--fs-line);
+}
+
+.table tbody th {
+  font-weight: 700;
+}
+
+.table td {
+  color: var(--fs-ink-2);
+}
+
+.table td svg {
+  vertical-align: -4px;
+  margin-right: 4px;
+}
+
+.table kbd {
+  margin: 0 2px 0 0;
+}
+
+.heading {
+  margin: 20px 0 2px;
+  font: 800 18px/1.2 var(--fs-font-display);
+}
+
+.note {
+  margin: 0 0 10px;
+  color: var(--fs-ink-2);
+}
+
+.medals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.medals li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+
+.min {
+  font: 600 14px/1 var(--fs-font-mono);
+  color: var(--fs-ink-2);
+}

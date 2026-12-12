@@ -1,0 +1,11 @@
+.kbd {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font: 600 11px/18px var(--fs-font-mono);
+  letter-spacing: 0.02em;
+  opacity: 0.85;
+  white-space: nowrap;
+}

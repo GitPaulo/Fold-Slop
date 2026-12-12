@@ -37,6 +37,9 @@ export interface InputDeps {
   readonly invertWheel: () => boolean;
 }
 
+/** Marker colours, matching the UI's ink and stitch accent. */
+const MARK = { hover: 0xe0562b, ink: 0x1b2a4a, pin: 0xe0562b } as const;
+
 export class InputController {
   enabled = false;
   private lift = LIFT.default;
@@ -63,9 +66,9 @@ export class InputController {
   constructor(private readonly deps: InputDeps) {
     const { stage } = deps;
     const ringMat = new THREE.MeshBasicMaterial({
-      color: 0x2f7d5b,
+      color: MARK.hover,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.9,
       depthTest: false,
     });
     this.hoverRing = new THREE.Mesh(new THREE.RingGeometry(0.012, 0.017, 32), ringMat);
@@ -75,7 +78,7 @@ export class InputController {
     this.reticleMesh = new THREE.Mesh(
       new THREE.RingGeometry(0.016, 0.021, 4, 1, Math.PI / 4),
       new THREE.MeshBasicMaterial({
-        color: 0x1d5f8a,
+        color: MARK.ink,
         transparent: true,
         opacity: 0.9,
         depthTest: false,
@@ -90,7 +93,7 @@ export class InputController {
     ]);
     this.liftLine = new THREE.Line(
       lineGeom,
-      new THREE.LineBasicMaterial({ color: 0x2f7d5b, transparent: true, opacity: 0.6 }),
+      new THREE.LineBasicMaterial({ color: MARK.ink, transparent: true, opacity: 0.55 }),
     );
     this.liftLine.visible = false;
     this.shadow = new THREE.Mesh(
@@ -107,7 +110,7 @@ export class InputController {
     for (let i = 0; i < PIN_IDS.length; i++) {
       const m = new THREE.Mesh(
         new THREE.SphereGeometry(0.008, 16, 12),
-        new THREE.MeshStandardMaterial({ color: 0xc0563f, roughness: 0.4 }),
+        new THREE.MeshStandardMaterial({ color: MARK.pin, roughness: 0.4 }),
       );
       m.castShadow = true;
       m.visible = false;

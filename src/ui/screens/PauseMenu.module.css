@@ -1,0 +1,40 @@
+.panel {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(380px, calc(100vw - 32px));
+  transform: translate(-50%, -50%);
+  text-align: center;
+  animation: popIn 220ms var(--fs-ease-out) both;
+}
+
+.title {
+  margin: 6px 0 4px;
+  font: 800 30px/1.05 var(--fs-font-display);
+}
+
+.line {
+  margin: 0 0 20px;
+  color: var(--fs-ink-2);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -46%);
+  }
+}

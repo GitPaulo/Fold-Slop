@@ -1,79 +1,99 @@
-import { Kbd, Modal, Stack, Table, Text, Title } from '@mantine/core';
+/** How to play: the goal in one line, controls by device, and what a medal takes. */
+import { Modal } from '@mantine/core';
+import type { ReactNode } from 'react';
+import { MEDAL_THRESHOLDS } from '../../domain/scoring/types';
+import { Icon } from './Icon';
+import { KeyHint } from './KeyHint';
+import { MEDAL_NAME } from '../medals';
+import { MedalSeal } from './MedalSeal';
+import styles from './HelpModal.module.css';
 
-const ROWS: readonly [string, React.ReactNode][] = [
+const k = (key: string) => <KeyHint always>{key}</KeyHint>;
+
+const CONTROLS: readonly [action: string, mouse: ReactNode, keys: ReactNode][] = [
   [
     'Grab and carry',
     <>
-      Left mouse drag on the cloth · <Kbd>Space</Kbd> under the reticle
+      <Icon name="mouseLeft" size={18} /> Hold and drag
     </>,
+    <>{k('Space')} then move</>,
   ],
   [
     'Move the hand',
+    'Move the mouse',
     <>
-      Mouse · <Kbd>←</Kbd>
-      <Kbd>↑</Kbd>
-      <Kbd>→</Kbd>
-      <Kbd>↓</Kbd> or <Kbd>W</Kbd>
-      <Kbd>A</Kbd>
-      <Kbd>S</Kbd>
-      <Kbd>D</Kbd>
+      {k('Arrows')} or {k('WASD')}
     </>,
   ],
   [
-    'Lift higher / lower',
+    'Lift higher or lower',
     <>
-      Mouse wheel · <Kbd>E</Kbd> / <Kbd>Q</Kbd>
+      <Icon name="mouseWheel" size={18} /> Scroll
+    </>,
+    <>
+      {k('E')} {k('Q')}
     </>,
   ],
   [
-    'Pin a point (max 2)',
+    'Pin a spot (up to 2)',
     <>
-      Right-click the cloth · <Kbd>P</Kbd>
+      <Icon name="mouseRight" size={18} /> Right-click
     </>,
+    k('P'),
   ],
-  ['Let go of everything', <Kbd key="esc">Esc</Kbd>],
-  ['Submit for scoring', <Kbd key="enter">Enter</Kbd>],
-  ['Start over', <Kbd key="r">R</Kbd>],
+  ['Done folding', 'On screen', k('Enter')],
+  ['Start over', 'On screen', k('hold R')],
   [
     'Undo (practice)',
+    'On screen',
     <>
-      <Kbd>U</Kbd> · <Kbd>Ctrl</Kbd>+<Kbd>Z</Kbd>
+      {k('U')} or {k('Ctrl Z')}
     </>,
   ],
-  ['Look around', <Kbd key="c">C</Kbd>],
+  ['Look around', 'On screen', k('C')],
+  ['Pause', 'On screen', k('Esc')],
 ];
 
 export function HelpModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   return (
-    <Modal opened={opened} onClose={onClose} title="How to play" centered size="lg">
-      <Stack gap="sm">
-        <Text size="sm">
-          Fold each garment to match the goal diagram. Lift an edge, carry it over and lay it down
-          so the edges and corners line up. Smaller, flatter, well-aligned folds score higher;
-          folding on the round mat earns a little extra.
-        </Text>
-        <Title order={5}>Controls</Title>
-        <Table withRowBorders={false} verticalSpacing={4}>
-          <Table.Tbody>
-            {ROWS.map(([action, keys]) => (
-              <Table.Tr key={action}>
-                <Table.Td>
-                  <Text size="sm">{action}</Text>
-                </Table.Td>
-                <Table.Td>
-                  <Text size="sm">{keys}</Text>
-                </Table.Td>
-              </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
-        <Title order={5}>Scoring</Title>
-        <Text size="sm">
-          Edge alignment 35% · Fold order 25% · Footprint 20% · Neatness 15% · Placement 5%. A
-          missing fold or a layer on the wrong side caps the score below bronze. Medals: bronze 60,
-          silver 75, gold 90, perfect 98.
-        </Text>
-      </Stack>
+    <Modal opened={opened} onClose={onClose} title="How to play" size="lg">
+      <p className={styles.goal}>
+        Fold the cloth to match the goal. Lift an edge, carry it over and lay it down so the edges
+        meet.
+      </p>
+
+      <table className={styles.table}>
+        <thead>
+          <tr>
+            <th scope="col">
+              <span className="visually-hidden">Action</span>
+            </th>
+            <th scope="col">Mouse</th>
+            <th scope="col">Keyboard</th>
+          </tr>
+        </thead>
+        <tbody>
+          {CONTROLS.map(([action, mouse, keys]) => (
+            <tr key={action}>
+              <th scope="row">{action}</th>
+              <td>{mouse}</td>
+              <td>{keys}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <h3 className={styles.heading}>Medals</h3>
+      <p className={styles.note}>Neat, flat folds with lined-up edges score highest.</p>
+      <ul className={styles.medals}>
+        {[...MEDAL_THRESHOLDS].reverse().map(([medal, min]) => (
+          <li key={medal}>
+            <MedalSeal medal={medal} size={26} decorative />
+            <span>{MEDAL_NAME[medal]}</span>
+            <span className={styles.min}>{min}%</span>
+          </li>
+        ))}
+      </ul>
     </Modal>
   );
 }

@@ -341,3 +341,74 @@ describe('GameSession state machine', () => {
     expect(session.elapsedMs()).toBe(4_000);
   });
 });
+
+describe('GameSession pause', () => {
+  it('pauses only while folding', async () => {
+    const { session } = setup();
+    expect(session.pause()).toBe(false);
+    await session.start('first-fold', 'challenge');
+    expect(session.pause()).toBe(true);
+    expect(session.getView().paused).toBe(true);
+    expect(session.pause()).toBe(false);
+    expect(session.resume()).toBe(true);
+    expect(session.getView().paused).toBe(false);
+  });
+
+  it('lets go of the cloth when pausing', async () => {
+    const { session, runtime } = setup();
+    await session.start('first-fold', 'practice');
+    session.dispatch({ type: 'grab', id: 'hand', vertex: 0, target: T });
+    session.dispatch({ type: 'grab', id: 'pin-0', vertex: 1, target: T });
+    session.pause();
+    expect(session.getView().handles).toEqual([]);
+    expect(runtime.handles.size).toBe(0);
+  });
+
+  it('refuses cloth commands while paused but still starts over', async () => {
+    const { session } = setup();
+    await session.start('first-fold', 'practice');
+    session.dispatch({ type: 'grab', id: 'hand', vertex: 0, target: T });
+    session.pause();
+    expect(session.dispatch({ type: 'move', id: 'hand', target: T })).toBe(false);
+    expect(session.dispatch({ type: 'submit' })).toBe(false);
+    expect(session.dispatch({ type: 'undo' })).toBe(false);
+    expect(session.dispatch({ type: 'grab', id: 'pin-0', vertex: 1, target: T })).toBe(false);
+    expect(session.dispatch({ type: 'grab', id: 'hand', vertex: 0, target: T })).toBe(false);
+    expect(session.dispatch({ type: 'reset' })).toBe(true);
+    expect(session.getView()).toMatchObject({ phase: 'ready', paused: false });
+  });
+
+  it('leaves paused time out of the attempt time', async () => {
+    const { session, clock } = setup();
+    await session.start('first-fold', 'challenge');
+    session.dispatch({ type: 'grab', id: 'hand', vertex: 0, target: T });
+    clock.t += 2_000;
+    session.pause();
+    clock.t += 30_000;
+    expect(session.elapsedMs()).toBe(2_000);
+    session.resume();
+    clock.t += 1_000;
+    session.dispatch({ type: 'submit' });
+    await settled(session);
+    expect(session.elapsedMs()).toBe(3_000);
+  });
+
+  it('does not count a pause taken before the first grab', async () => {
+    const { session, clock } = setup();
+    await session.start('first-fold', 'challenge');
+    session.pause();
+    clock.t += 5_000;
+    session.resume();
+    session.dispatch({ type: 'grab', id: 'hand', vertex: 0, target: T });
+    clock.t += 1_500;
+    expect(session.elapsedMs()).toBe(1_500);
+  });
+
+  it('clears the pause when leaving the level', async () => {
+    const { session } = setup();
+    await session.start('first-fold', 'challenge');
+    session.pause();
+    session.exitToMenu();
+    expect(session.getView().paused).toBe(false);
+  });
+});

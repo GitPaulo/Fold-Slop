@@ -1,0 +1,29 @@
+.tag {
+  box-sizing: border-box;
+  color: var(--fs-ink);
+  box-shadow: var(--fs-shadow-tag);
+}
+
+.label {
+  background: var(--fs-label);
+}
+
+.paper {
+  background: var(--fs-paper);
+}
+
+.band {
+  height: 10px;
+  background: var(--fs-ink);
+}
+
+.stitch {
+  margin: 7px;
+  padding: 20px 24px 22px;
+  border: 1.5px dashed var(--fs-stitch);
+}
+
+.hang {
+  position: absolute;
+  top: 0;
+}

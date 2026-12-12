@@ -1,18 +1,17 @@
-import { Center, Loader, Paper, Stack, Text } from '@mantine/core';
-import { useGame, useSessionView } from '../GameContext';
+import { useSessionView } from '../GameContext';
+import { Tag } from '../components/Tag';
+import { Dots } from './BootScreen';
+import styles from './Card.module.css';
 
 export function LoadingCard() {
-  const { session } = useGame();
   const view = useSessionView();
-  const title = session.levels().find((l) => l.id === view.levelId)?.title;
   return (
-    <Center className="overlay">
-      <Paper className="glass" p="lg" role="status" aria-live="polite">
-        <Stack align="center" gap={6}>
-          <Loader type="dots" />
-          <Text>Laying out {title ? `“${title}”` : 'the garment'}…</Text>
-        </Stack>
-      </Paper>
-    </Center>
+    <div className={styles.center}>
+      <Tag className={`${styles.card} ${styles.small}`} role="status" aria-live="polite">
+        <span className="eyebrow">{view.mode === 'practice' ? 'Practice' : 'Next up'}</span>
+        <h2 className={styles.title}>{view.levelTitle ?? 'Laying it out'}</h2>
+        <Dots />
+      </Tag>
+    </div>
   );
 }

@@ -1,0 +1,179 @@
+.root {
+  position: absolute;
+  inset: 0;
+  /* Soft wash on the right only, so the folded cloth on the left stays bright. */
+  background: linear-gradient(90deg, transparent 45%, rgba(24, 20, 30, 0.28));
+  animation: fade 300ms ease both;
+}
+
+.panel {
+  position: absolute;
+  top: 50%;
+  right: max(var(--fs-edge), 6vw);
+  width: min(400px, calc(100vw - 32px));
+  transform: translateY(-50%);
+  animation: slideIn 420ms var(--fs-ease-out) 120ms both;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.time {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 13px/1 var(--fs-font-mono);
+  color: var(--fs-ink-2);
+}
+
+.hero {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.title {
+  margin: 0;
+  font: 800 30px/1.05 var(--fs-font-display);
+}
+
+.line {
+  margin: 6px 0 0;
+  color: var(--fs-ink-2);
+  font-size: 17px;
+}
+
+.score {
+  margin: 4px 0 0;
+  font: 800 56px/1 var(--fs-font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.newBest {
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--fs-accent-soft);
+  color: var(--fs-accent-ink);
+  font: 600 12px/1 var(--fs-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.nextMedal {
+  font: 600 13px/1 var(--fs-font-mono);
+  color: var(--fs-ink-2);
+}
+
+/* --- miss: % with a bar to bronze ---------------------------------------------- */
+.miss {
+  position: relative;
+  margin-top: 14px;
+  padding-bottom: 20px;
+}
+
+.missScore {
+  margin: 0 0 8px;
+  font: 800 40px/1 var(--fs-font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.bar {
+  position: relative;
+  height: 10px;
+  border-radius: 5px;
+  background: #e1e4ea;
+}
+
+.barFill {
+  position: absolute;
+  inset: 0;
+  border-radius: 5px;
+  transform-origin: left;
+  background: var(--fs-ink);
+}
+
+.barMark {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 3px;
+  margin-left: -1.5px;
+  background: var(--fs-bronze-ring);
+}
+
+.barLabel {
+  position: absolute;
+  bottom: 0;
+  transform: translateX(-50%);
+  font: 600 12px/1 var(--fs-font-mono);
+  color: var(--fs-ink-2);
+  white-space: nowrap;
+}
+
+/* --- tip ----------------------------------------------------------------------- */
+.tip {
+  margin-top: 18px;
+  padding: 12px 14px;
+  border-left: 4px solid var(--fs-accent);
+  background: var(--fs-mist);
+}
+
+.tipTitle {
+  display: flex;
+  justify-content: space-between;
+  margin: 6px 0 2px;
+  font-weight: 700;
+}
+
+.tipScore {
+  font: 600 14px/1.3 var(--fs-font-mono);
+}
+
+.tipText {
+  margin: 4px 0 0;
+  line-height: 1.4;
+}
+
+/* --- actions ------------------------------------------------------------------- */
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.actions[data-armed='false'] {
+  pointer-events: none;
+}
+
+.secondary {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translate(24px, -50%);
+  }
+}

@@ -1,0 +1,224 @@
+.topLeft {
+  position: absolute;
+  top: var(--fs-edge);
+  left: var(--fs-edge);
+  display: flex;
+  gap: 8px;
+}
+
+.topRight {
+  position: absolute;
+  top: var(--fs-edge);
+  right: var(--fs-edge);
+}
+
+.best {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--fs-radius);
+  background: var(--fs-paper);
+  box-shadow: var(--fs-shadow-chip);
+}
+
+.bestValue {
+  font: 600 16px/1 var(--fs-font-mono);
+}
+
+/* --- goal tag ------------------------------------------------------------------ */
+.goal {
+  left: 50%;
+  transform: translateX(-50%);
+  animation: hangIn 400ms var(--fs-ease-out) both;
+}
+
+.goal > div:last-child {
+  padding: 12px 18px 14px;
+}
+
+.goalHead {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.goalTitle {
+  margin: 0;
+  font: 800 22px/1 var(--fs-font-display);
+}
+
+.goalBody {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.goalSteps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.goalSteps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.badge {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--fs-ink);
+  color: #fff;
+  font: 600 11px/1 var(--fs-font-mono);
+}
+
+/* --- bottom bar ---------------------------------------------------------------- */
+.bar {
+  position: absolute;
+  left: var(--fs-edge);
+  right: var(--fs-edge);
+  bottom: var(--fs-edge);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  pointer-events: none;
+}
+
+.bar > * {
+  pointer-events: auto;
+}
+
+.status {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  padding: 8px 16px;
+  border-radius: var(--fs-radius);
+  background: var(--fs-paper);
+  box-shadow: var(--fs-shadow-chip);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 700;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend kbd {
+  margin: 0;
+}
+
+.pins {
+  padding-left: 16px;
+  border-left: 1.5px dashed var(--fs-stitch);
+  font: 600 13px/1 var(--fs-font-mono);
+  white-space: nowrap;
+}
+
+.holding {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.holdingText {
+  margin: 0;
+}
+
+.lift {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gauge {
+  position: relative;
+  width: 10px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #e1e4ea;
+}
+
+.gauge span {
+  position: absolute;
+  inset: 0;
+  transform-origin: bottom;
+  background: var(--fs-ink);
+}
+
+.settling {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 auto;
+  padding: 14px 22px;
+  border-radius: var(--fs-radius);
+  background: var(--fs-paper);
+  box-shadow: var(--fs-shadow-chip);
+  font-weight: 700;
+}
+
+/* A stitch running along: indeterminate, because settling takes as long as the physics needs. */
+.settleLine {
+  position: relative;
+  width: 260px;
+  height: 2px;
+  overflow: hidden;
+  background: repeating-linear-gradient(90deg, var(--fs-stitch) 0 8px, transparent 8px 14px);
+}
+
+.settleLine::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: repeating-linear-gradient(90deg, var(--fs-accent) 0 8px, transparent 8px 14px);
+  animation: run 1.1s linear infinite;
+}
+
+@keyframes run {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@keyframes hangIn {
+  from {
+    transform: translate(-50%, -20px);
+    opacity: 0;
+  }
+}

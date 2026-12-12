@@ -1,45 +1,50 @@
-import { Button, Group, Paper, Stack, Text } from '@mantine/core';
+/**
+ * The lesson coach: one short instruction at a time, beside the cloth. Steps that wait for an
+ * action (grab, release, submit) advance by themselves; the others have a "Got it" button.
+ */
 import { useGame, useSessionView } from '../GameContext';
+import { Button } from './Button';
+import styles from './TutorialCard.module.css';
 
 export function TutorialCard() {
   const { session } = useGame();
   const view = useSessionView();
   const steps = session.currentBundle()?.level.tutorial;
   const i = view.tutorialStep;
-  if (!steps || i === null || !steps[i]) return null;
-  const step = steps[i];
+  const step = steps && i !== null ? steps[i] : undefined;
+  if (!steps || i === null || !step || view.paused) return null;
   const manual = step.waitFor === 'fold' || step.waitFor === 'none';
   const skip = () => {
     for (let k = i; k < steps.length; k++) session.tutorialNext();
   };
   return (
-    <Paper
-      className="glass"
-      p="md"
-      maw={380}
-      style={{ position: 'absolute', left: 16, bottom: 18 }}
-      role="region"
-      aria-label="Tutorial"
-      aria-live="polite"
-      data-testid="tutorial"
-    >
-      <Stack gap={6}>
-        <Text size="xs" c="dimmed" fw={700}>
-          TUTORIAL {i + 1}/{steps.length}
-        </Text>
-        <Text fw={800}>{step.title}</Text>
-        <Text size="sm">{step.body}</Text>
-        <Group justify="flex-end" gap="xs">
-          <Button size="xs" variant="subtle" onClick={skip}>
-            Skip
+    <aside className={styles.card} aria-label="Lesson" data-testid="tutorial">
+      <div className={styles.head}>
+        <span className="eyebrow">
+          Lesson <span className={styles.count}>{i + 1}</span> of{' '}
+          <span className={styles.count}>{steps.length}</span>
+        </span>
+        <ol className={styles.dots} aria-hidden>
+          {steps.map((_, k) => (
+            <li key={k} data-state={k < i ? 'done' : k === i ? 'now' : undefined} />
+          ))}
+        </ol>
+      </div>
+      {/* Re-keyed per step so screen readers announce each new instruction. */}
+      <div key={i} role="status" aria-live="polite" className={styles.body}>
+        <h3 className={styles.title}>{step.title}</h3>
+        <p className={styles.text}>{step.body}</p>
+      </div>
+      <div className={styles.foot}>
+        <Button variant="quiet" keepFocus onClick={skip}>
+          Skip lesson
+        </Button>
+        {manual && (
+          <Button variant="primary" keepFocus onClick={() => session.tutorialNext()}>
+            Got it
           </Button>
-          {manual && (
-            <Button size="xs" onClick={() => session.tutorialNext()}>
-              Got it
-            </Button>
-          )}
-        </Group>
-      </Stack>
-    </Paper>
+        )}
+      </div>
+    </aside>
   );
 }

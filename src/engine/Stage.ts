@@ -12,6 +12,22 @@ export type FrameCallback = (dt: number, now: number) => void;
 
 const HOME_POS = new THREE.Vector3(0, 0.98, 0.86);
 const HOME_TARGET = new THREE.Vector3(0, 0, 0.04);
+const TWEEN_S = 0.6;
+
+/**
+ * Where the camera looks. `home` frames the whole table for folding. `results` eases in on the
+ * finished fold and keeps it left of centre, so the results label on the right never covers it.
+ */
+export type CameraShot =
+  { readonly kind: 'home' } | { readonly kind: 'results'; readonly x: number; readonly z: number };
+
+interface Tween {
+  t: number;
+  readonly fromPos: THREE.Vector3;
+  readonly fromTarget: THREE.Vector3;
+  readonly toPos: THREE.Vector3;
+  readonly toTarget: THREE.Vector3;
+}
 
 export class Stage {
   readonly renderer: THREE.WebGPURenderer;
@@ -24,7 +40,13 @@ export class Stage {
   private readonly zoneMat: THREE.MeshStandardMaterial;
   readonly frameTimes: number[] = [];
   reducedMotion = false;
-  private tween: { t: number; fromPos: THREE.Vector3; fromTarget: THREE.Vector3 } | null = null;
+  private tween: Tween | null = null;
+  private loopOn = false;
+  /** Stopped after running (paused), as opposed to not started yet (renderer may not be ready). */
+  private halted = false;
+  /** The point the camera currently looks at (tracked so shots can tween from it). */
+  private readonly lookTarget = HOME_TARGET.clone();
+  private shot: CameraShot = { kind: 'home' };
 
   private constructor(readonly container: HTMLElement) {
     this.renderer = new THREE.WebGPURenderer({
@@ -138,12 +160,23 @@ export class Stage {
     return () => this.frameCallbacks.delete(cb);
   }
 
+  /** True while the frame loop (simulation and rendering) runs. */
+  get running(): boolean {
+    return this.loopOn;
+  }
+
   start() {
+    if (this.loopOn) return;
+    this.loopOn = true;
+    this.halted = false;
     this.prev = performance.now();
     this.renderer.setAnimationLoop((now: number) => this.frame(now));
   }
 
+  /** Stop simulating and rendering; the last frame stays on screen. */
   stop() {
+    if (this.loopOn) this.halted = true;
+    this.loopOn = false;
     this.renderer.setAnimationLoop(null);
   }
 
@@ -174,6 +207,8 @@ export class Stage {
     this.camera.fov = w / h < 1.3 ? 50 : 38;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
+    // Resizing clears the canvas: redraw the still frame while stopped.
+    if (this.halted) this.renderer.render(this.scene, this.camera);
   }
 
   get orbiting(): boolean {
@@ -183,7 +218,7 @@ export class Stage {
   setOrbit(enabled: boolean) {
     if (enabled && !this.controls) {
       this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-      this.controls.target.copy(HOME_TARGET);
+      this.controls.target.copy(this.lookTarget);
       this.controls.enableDamping = !this.reducedMotion;
       this.controls.minDistance = 0.4;
       this.controls.maxDistance = 2.2;
@@ -192,29 +227,55 @@ export class Stage {
     } else if (!enabled && this.controls) {
       this.controls.dispose();
       this.controls = null;
-      if (this.reducedMotion) {
-        this.camera.position.copy(HOME_POS);
-        this.camera.lookAt(HOME_TARGET);
-      } else {
-        const dir = new THREE.Vector3();
-        this.camera.getWorldDirection(dir);
-        this.tween = {
-          t: 0,
-          fromPos: this.camera.position.clone(),
-          fromTarget: this.camera.position.clone().add(dir.multiplyScalar(0.9)),
-        };
-      }
+      // Orbit controls moved the camera freely: start the way back from where it now looks.
+      const dir = new THREE.Vector3();
+      this.camera.getWorldDirection(dir);
+      this.lookTarget.copy(this.camera.position).add(dir.multiplyScalar(0.9));
+      this.shot = { kind: 'home' };
+      this.moveTo(HOME_POS, HOME_TARGET);
     }
   }
 
+  /** Ease the camera to a shot. Ignored while orbiting (the player is looking around). */
+  setShot(shot: CameraShot) {
+    if (this.controls) return;
+    if (shot.kind === this.shot.kind && (shot.kind === 'home' || sameSpot(shot, this.shot))) return;
+    this.shot = shot;
+    if (shot.kind === 'home') {
+      this.moveTo(HOME_POS, HOME_TARGET);
+      return;
+    }
+    // Aim to the right of the cloth so it sits in the left part of the screen, and come closer.
+    const target = new THREE.Vector3(shot.x + 0.17, 0, shot.z + 0.02);
+    this.moveTo(new THREE.Vector3(target.x, 0.64, target.z + 0.56), target);
+  }
+
+  private moveTo(pos: THREE.Vector3, target: THREE.Vector3) {
+    if (this.reducedMotion) {
+      this.tween = null;
+      this.camera.position.copy(pos);
+      this.lookTarget.copy(target);
+      this.camera.lookAt(target);
+      return;
+    }
+    this.tween = {
+      t: 0,
+      fromPos: this.camera.position.clone(),
+      fromTarget: this.lookTarget.clone(),
+      toPos: pos.clone(),
+      toTarget: target.clone(),
+    };
+  }
+
   private updateCameraTween(dt: number) {
-    if (!this.tween) return;
-    this.tween.t = Math.min(1, this.tween.t + dt / 0.6);
-    const e = 1 - Math.pow(1 - this.tween.t, 3);
-    this.camera.position.lerpVectors(this.tween.fromPos, HOME_POS, e);
-    const target = new THREE.Vector3().lerpVectors(this.tween.fromTarget, HOME_TARGET, e);
-    this.camera.lookAt(target);
-    if (this.tween.t >= 1) this.tween = null;
+    const tw = this.tween;
+    if (!tw) return;
+    tw.t = Math.min(1, tw.t + dt / TWEEN_S);
+    const e = 1 - Math.pow(1 - tw.t, 3);
+    this.camera.position.lerpVectors(tw.fromPos, tw.toPos, e);
+    this.lookTarget.lerpVectors(tw.fromTarget, tw.toTarget, e);
+    this.camera.lookAt(this.lookTarget);
+    if (tw.t >= 1) this.tween = null;
   }
 
   frameStats() {
@@ -237,4 +298,13 @@ export class Stage {
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
+}
+
+function sameSpot(a: CameraShot, b: CameraShot): boolean {
+  return (
+    a.kind === 'results' &&
+    b.kind === 'results' &&
+    Math.abs(a.x - b.x) < 1e-3 &&
+    Math.abs(a.z - b.z) < 1e-3
+  );
 }

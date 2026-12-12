@@ -1,40 +1,53 @@
+/**
+ * Mantine theme, aligned with the care-label tokens in styles.css. Mantine only supplies the
+ * dialogs and form controls (Settings, How to play); everything else is our own components.
+ */
 import { createTheme, type MantineColorsTuple } from '@mantine/core';
 
-const linen: MantineColorsTuple = [
-  '#faf7f2',
-  '#f1ebe1',
-  '#e3d8c7',
-  '#d4c3aa',
-  '#c7b293',
-  '#bfa784',
-  '#bba27c',
-  '#a48d69',
-  '#937d5b',
-  '#7f6b4b',
+/** Navy ink scale; shade 8 is the brand ink (#1b2a4a). */
+const ink: MantineColorsTuple = [
+  '#eef1f7',
+  '#dce2ee',
+  '#b6c2da',
+  '#8ea1c5',
+  '#6c84b3',
+  '#5671a8',
+  '#4a67a4',
+  '#3b5690',
+  '#1b2a4a',
+  '#12203d',
 ];
-const fern: MantineColorsTuple = [
-  '#ebf7f1',
-  '#dcece4',
-  '#b6d8c6',
-  '#8dc3a7',
-  '#6cb18c',
-  '#56a67b',
-  '#49a072',
-  '#3a8b60',
-  '#2f7d55',
-  '#1f6c47',
+
+/** Stitch accent scale; shade 6 is the accent (#e0562b), shade 8 the text-safe shade. */
+const stitch: MantineColorsTuple = [
+  '#fdf0eb',
+  '#fbe4db',
+  '#f6c3ae',
+  '#f0a080',
+  '#ea8159',
+  '#e66b40',
+  '#e0562b',
+  '#c94a22',
+  '#b8401c',
+  '#8f3014',
 ];
 
 export const theme = createTheme({
-  primaryColor: 'fern',
+  primaryColor: 'ink',
   primaryShade: 8,
-  colors: { linen, fern },
-  fontFamily: "'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif",
-  headings: { fontFamily: "'Segoe UI', system-ui, sans-serif", fontWeight: '800' },
+  colors: { ink, stitch },
+  black: '#1b2a4a',
+  fontFamily: "'Atkinson Hyperlegible', system-ui, sans-serif",
+  fontFamilyMonospace: "'IBM Plex Mono', ui-monospace, monospace",
+  headings: {
+    fontFamily: "'Bricolage Grotesque Variable', system-ui, sans-serif",
+    fontWeight: '800',
+  },
   defaultRadius: 'md',
-  black: '#2b2620',
+  focusRing: 'auto',
   components: {
-    Button: { defaultProps: { radius: 'xl' } },
-    Paper: { defaultProps: { radius: 'lg' } },
+    Modal: {
+      defaultProps: { radius: 'sm', centered: true, overlayProps: { backgroundOpacity: 0.55 } },
+    },
   },
 });

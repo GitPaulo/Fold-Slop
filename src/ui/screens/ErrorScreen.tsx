@@ -1,4 +1,6 @@
-import { Button, Center, Code, Group, Paper, Stack, Text, Title } from '@mantine/core';
+import { Button } from '../components/Button';
+import { Tag } from '../components/Tag';
+import styles from './Card.module.css';
 
 export function ErrorScreen({
   message,
@@ -10,30 +12,24 @@ export function ErrorScreen({
   onMenu?: () => void;
 }) {
   return (
-    <Center className="overlay" style={{ pointerEvents: 'auto' }} p="md">
-      <Paper className="glass" p="xl" maw={520} role="alert" data-testid="error-screen">
-        <Stack gap="sm">
-          <Title order={2}>Something went wrong</Title>
-          <Text>
-            The table hit a problem it couldn't recover from. Your progress is saved — reloading
-            usually fixes it.
-          </Text>
-          <Code block>{message}</Code>
-          <Group>
-            {onRetry && (
-              <Button variant="light" onClick={onRetry}>
-                Try again
-              </Button>
-            )}
-            {onMenu && (
-              <Button variant="light" onClick={onMenu}>
-                Back to menu
-              </Button>
-            )}
-            <Button onClick={() => location.reload()}>Reload</Button>
-          </Group>
-        </Stack>
-      </Paper>
-    </Center>
+    <div className={styles.center}>
+      <Tag className={styles.card} role="alert" data-testid="error-screen">
+        <span className="eyebrow">Something went wrong</span>
+        <h2 className={styles.title}>The table got stuck</h2>
+        <p className={styles.text}>Your medals are saved. Reloading usually fixes it.</p>
+        <code className={styles.detail}>{message}</code>
+        <div className={styles.actions}>
+          <Button variant="primary" autoFocus onClick={() => location.reload()}>
+            Reload
+          </Button>
+          {onRetry && <Button onClick={onRetry}>Try again</Button>}
+          {onMenu && (
+            <Button variant="quiet" onClick={onMenu}>
+              Main menu
+            </Button>
+          )}
+        </div>
+      </Tag>
+    </div>
   );
 }

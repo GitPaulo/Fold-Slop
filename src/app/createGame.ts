@@ -54,8 +54,12 @@ export async function createGame(container: HTMLElement): Promise<Game> {
   const apply = () => {
     const v = session.getView();
     const s = v.save.settings;
-    input.enabled = v.phase === 'ready' || v.phase === 'playing';
+    input.enabled = (v.phase === 'ready' || v.phase === 'playing') && !v.paused;
     if (!input.enabled) input.panicRelease();
+    // Paused: freeze the cloth and stop drawing (no GPU work behind the pause menu).
+    if (v.paused) stage.stop();
+    else stage.start();
+    if (v.phase !== prev?.phase) frameShot(v.phase);
     input.syncHandles();
     audio.setVolume(s.volume, s.muted);
     stage.reducedMotion = reducedMotion();
@@ -72,9 +76,27 @@ export async function createGame(container: HTMLElement): Promise<Game> {
     if (v.phase === 'idle' && stage.orbiting) stage.setOrbit(false);
     prev = v;
   };
+
+  // Results: ease in on the finished fold (and back to the table for anything else).
+  let shotRequest = 0;
+  const frameShot = (phase: SessionView['phase']) => {
+    const req = ++shotRequest;
+    if (phase !== 'scored') {
+      stage.setShot({ kind: 'home' });
+      return;
+    }
+    if (stage.orbiting) stage.setOrbit(false);
+    void runtime.readSnapshot().then(
+      (snap) => {
+        if (req !== shotRequest) return;
+        const [x, z] = centreOf(snap.positions);
+        stage.setShot({ kind: 'results', x, z });
+      },
+      () => undefined, // A lost snapshot only costs the camera move.
+    );
+  };
   const unsub = session.subscribe(apply);
   apply();
-  stage.start();
   const stopLagWatch = watchSimulationSpeed(runtime, session);
 
   const game: Game = {
@@ -86,6 +108,8 @@ export async function createGame(container: HTMLElement): Promise<Game> {
     audio,
     reducedMotion,
     toggleCamera() {
+      // Looking around while holding cloth would drag it with the view: not while holding.
+      if (session.getView().handles.length > 0) return;
       input.panicRelease();
       stage.setOrbit(!stage.orbiting);
     },
@@ -101,6 +125,23 @@ export async function createGame(container: HTMLElement): Promise<Game> {
   };
 
   return game;
+}
+
+/** Centre of the cloth's footprint on the table (x, z). */
+function centreOf(positions: Float32Array): [number, number] {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (let i = 0; i < positions.length; i += 3) {
+    const x = positions[i]!;
+    const z = positions[i + 2]!;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+  return Number.isFinite(minX) ? [(minX + maxX) / 2, (minZ + maxZ) / 2] : [0, 0];
 }
 
 export const SLOW_GPU_NOTICE =
@@ -123,7 +164,7 @@ function watchSimulationSpeed(runtime: NedoClothRuntime, session: GameSession): 
     const ratio = (sim - lastSim) / Math.max(1e-3, (wall - lastWall) / 1000);
     lastSim = sim;
     lastWall = wall;
-    const active = (v.phase === 'ready' || v.phase === 'playing') && !document.hidden;
+    const active = (v.phase === 'ready' || v.phase === 'playing') && !v.paused && !document.hidden;
     slow = active && ratio < 0.6 ? slow + 1 : 0;
     if (slow >= 3 && warnedFor !== v.levelId) {
       warnedFor = v.levelId;

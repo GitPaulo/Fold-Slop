@@ -17,22 +17,22 @@ export const LEVELS: readonly LevelDef[] = [
     tutorial: [
       {
         title: 'Grab the cloth',
-        body: 'Hold the right edge with the left mouse button. On a keyboard, move with the arrows and press Space to grab.',
+        body: 'Press and hold on the dot.',
         waitFor: 'grab',
       },
       {
         title: 'Lift and carry',
-        body: 'Carry the edge to the left. Scroll up or press E to lift, then scroll down or press Q to lower it.',
+        body: 'Scroll up to lift. Carry it across.',
         waitFor: 'release',
       },
       {
         title: 'Match the edges',
-        body: 'Drop it so the edges line up. Grab again to nudge corners. Right-click pins a point to the table while you adjust.',
+        body: 'Let go when the edges meet. Right-click pins a spot.',
         waitFor: 'fold',
       },
       {
         title: 'Finish the fold',
-        body: 'Choose Done folding or press Enter. Once the cloth settles, you’ll see your score.',
+        body: 'Press Done folding.',
         waitFor: 'submit',
       },
     ],

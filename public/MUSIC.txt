@@ -1,0 +1,10 @@
+Fold Slop — menu music
+
+Forget Me Not in F Major (Looped)
+Music by Kistol, 2021
+
+Source: https://opengameart.org/content/forget-me-not
+Licence: CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
+
+The game includes the original Ogg Vorbis loop, renamed to forget-me-not.ogg.
+SHA-256: 2b9b9fc512c34d52b999ed1fd7e01f960f830f3defc5d2241f6e02f8be81ef77

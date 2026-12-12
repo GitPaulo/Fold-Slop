@@ -204,13 +204,13 @@ export class InputController {
 
   private onPointerDown(e: PointerEvent) {
     if (!this.enabled || this.deps.stage.orbiting) return;
-    this.keyboardMode = false;
+    if (!this.holding) this.keyboardMode = false;
     this.updatePointer(e);
     if (e.button === 2) {
       this.togglePinAtRay(this.raycaster.ray);
       return;
     }
-    if (e.button !== 0) return;
+    if (e.button !== 0 || this.holding) return;
     const hit = this.deps.runtime.pick(this.raycaster.ray);
     if (!hit) return;
     (e.target as Element).setPointerCapture?.(e.pointerId);
@@ -221,6 +221,8 @@ export class InputController {
 
   private onPointerMove(e: PointerEvent) {
     this.updatePointer(e);
+    // Keep the device that grabbed the cloth in charge until it lets go.
+    if (this.holding && this.keyboardMode) return;
     if (this.keyboardMode && e.movementX === 0 && e.movementY === 0) return;
     this.keyboardMode = false;
     if (this.holding) this.moveHandToRay();
@@ -315,7 +317,7 @@ export class InputController {
 
   // --- keyboard -----------------------------------------------------------------
   private onKeyDown(e: KeyboardEvent) {
-    if (!this.enabled || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!this.enabled || this.deps.stage.orbiting || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target as HTMLElement | null;
     if (t && t !== document.body && t !== this.deps.stage.renderer.domElement) {
       // Don't steal keys from buttons, inputs and dialogs.
@@ -332,7 +334,14 @@ export class InputController {
       'KeyS',
       'KeyD',
     ];
-    if (moveKeys.includes(code) || code === 'KeyQ' || code === 'KeyE') {
+    // Lift is shared. In particular Q/E must not steal a mouse grab or move it to the reticle.
+    if (code === 'KeyQ' || code === 'KeyE') {
+      this.keys.add(code);
+      e.preventDefault();
+      return;
+    }
+    if (moveKeys.includes(code)) {
+      if (this.holding && !this.keyboardMode) return;
       if (!this.keyboardMode && !this.holding) this.placeReticleAtPointer();
       this.keyboardMode = true;
       this.keys.add(code);
@@ -342,7 +351,7 @@ export class InputController {
     }
     if (code === 'Space') {
       e.preventDefault();
-      if (e.repeat) return;
+      if (e.repeat || (this.holding && !this.keyboardMode)) return;
       if (!this.keyboardMode) this.placeReticleAtPointer();
       this.keyboardMode = true;
       if (this.holding) this.releaseHand();
@@ -357,6 +366,11 @@ export class InputController {
     }
     if (code === 'KeyP') {
       e.preventDefault();
+      if (e.repeat) return;
+      if (this.holding && !this.keyboardMode) {
+        this.togglePinAtRay(this.raycaster.ray);
+        return;
+      }
       if (!this.keyboardMode) this.placeReticleAtPointer();
       this.keyboardMode = true;
       this.togglePinAtRay(this.reticleRay());
@@ -379,6 +393,10 @@ export class InputController {
 
   // --- per frame ----------------------------------------------------------------
   private frame(dt: number) {
+    if (this.enabled && this.holding) {
+      if (this.keys.has('KeyE')) this.setLift(this.lift + LIFT.keyRate * dt);
+      if (this.keys.has('KeyQ')) this.setLift(this.lift - LIFT.keyRate * dt);
+    }
     if (this.enabled && this.keyboardMode) {
       let mx = 0;
       let mz = 0;
@@ -401,8 +419,6 @@ export class InputController {
         );
         if (this.holding) this.moveHandTo(this.reticle);
       }
-      if (k.has('KeyE')) this.setLift(this.lift + LIFT.keyRate * dt);
-      if (k.has('KeyQ')) this.setLift(this.lift - LIFT.keyRate * dt);
     }
     this.updateFeedback();
   }

@@ -6,8 +6,9 @@
  * `keepFocus` stops a mouse click from moving focus onto the button. Used over the table, so
  * Space keeps grabbing cloth instead of re-pressing the last button clicked.
  */
-import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
+import { useContext, type ButtonHTMLAttributes, type ReactNode, type Ref } from 'react';
 import { KeyHint } from './KeyHint';
+import { UiContext } from '../UiContext';
 import styles from './Button.module.css';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'chip' | 'onDark';
@@ -21,7 +22,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   readonly icon?: ReactNode;
   /** Trailing visual, e.g. a mini fold diagram. */
   readonly trailing?: ReactNode;
-  /** Shortcut shown only to keyboard players. */
+  /** A hint for the shortcut, independent of the last input device. */
   readonly keyHint?: string | undefined;
   /** 0..1 fill for hold-to-confirm. */
   readonly progress?: number;
@@ -46,6 +47,8 @@ export function Button({
   onMouseDown,
   ...rest
 }: ButtonProps) {
+  // Boot and GPU error screens can also use Button outside the game overlay.
+  const hint = useContext(UiContext)?.showShortcuts ? keyHint : undefined;
   const cls = [
     styles.button,
     styles[variant],
@@ -74,10 +77,10 @@ export function Button({
         <span className={styles.label}>{children}</span>
         {sublabel && <span className={styles.sublabel}>{sublabel}</span>}
       </span>
-      {(trailing || (keyHint && !rest.disabled)) && (
+      {(trailing || hint) && (
         <span className={styles.trailing}>
           {trailing}
-          {keyHint && !rest.disabled && <KeyHint>{keyHint}</KeyHint>}
+          {hint && <KeyHint decorative>{hint}</KeyHint>}
         </span>
       )}
     </button>

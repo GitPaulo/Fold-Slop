@@ -30,11 +30,11 @@
 
   /* Medal seals: fill and ring */
   --fs-bronze: #d49b6a;
-  --fs-bronze-ring: #9a6234;
-  --fs-silver: #c8ced5;
-  --fs-silver-ring: #7d8792;
-  --fs-gold: #e3b33c;
-  --fs-gold-ring: #b8891b;
+  --fs-bronze-ring: #955230;
+  --fs-silver: #d8e2ed;
+  --fs-silver-ring: #7787a0;
+  --fs-gold: #ffcb54;
+  --fs-gold-ring: #b97c18;
   --fs-perfect-text: #f3d27a;
 
   /* Scrim over the 3D table behind full-screen menus */

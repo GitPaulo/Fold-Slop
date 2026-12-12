@@ -1,6 +1,6 @@
-# ADR 0004: One GPU device per page, created after mount settles
+# ADR 0004 – One GPU device per page, created after mount settles
 
-Status: accepted · 2026-12-12
+Accepted on 2026-12-12.
 
 ## Context
 
@@ -13,11 +13,12 @@ readback, and extra stalls in the frame-time tails.
 
 ## Decision
 
-- `GameShell` defers `createGame` with `setTimeout(0)` and clears the timer in cleanup, so the
-  StrictMode probe mount never creates a device.
+- [GameShell](../../src/ui/GameShell.tsx) defers `createGame` with `setTimeout(0)` and clears the
+  timer in cleanup, so the StrictMode probe mount never creates a device.
 - The debug API is installed by the shell for the kept instance only, and uninstalls itself on
   dispose.
-- `Stage` clamps negative first-frame deltas (rAF timestamps can predate `performance.now()`).
+- [Stage](../../src/engine/Stage.ts) clamps negative first-frame deltas because animation frame
+  timestamps can predate `performance.now()`.
 
 ## Consequences
 

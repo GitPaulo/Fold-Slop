@@ -53,6 +53,9 @@ export interface ClothRuntime {
 export interface Settings {
   readonly volume: number;
   readonly muted: boolean;
+  readonly musicVolume: number;
+  readonly uiSounds: boolean;
+  readonly showShortcuts: boolean;
   readonly reducedMotion: 'system' | 'on' | 'off';
   readonly showGuide: boolean;
   readonly quality: 'performance' | 'balanced' | 'quality';
@@ -62,6 +65,9 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   volume: 0.7,
   muted: false,
+  musicVolume: 0.55,
+  uiSounds: true,
+  showShortcuts: true,
   reducedMotion: 'system',
   showGuide: true,
   quality: 'balanced',

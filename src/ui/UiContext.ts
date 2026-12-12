@@ -2,6 +2,7 @@
 import { createContext, useContext } from 'react';
 
 export interface UiApi {
+  readonly showShortcuts: boolean;
   /** True while Settings or How to play is open: screen shortcuts must stand down. */
   readonly modalOpen: boolean;
   openHelp(): void;

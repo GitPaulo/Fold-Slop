@@ -50,5 +50,12 @@ describe('progressOf', () => {
     expect(p.continueLevel).toBeNull();
     expect(p.medals).toBe(3);
     expect(p.belowGold).toBe(1);
+    expect(p.counts).toEqual({ bronze: 1, silver: 0, gold: 1, perfect: 1 });
+  });
+
+  it('only counts the best current tier of each catalogue challenge', () => {
+    const p = progressOf(levels, { a: best(75), b: best(59), removed: best(100) }, true);
+    expect(p.medals).toBe(1);
+    expect(p.counts).toEqual({ bronze: 0, silver: 1, gold: 0, perfect: 0 });
   });
 });

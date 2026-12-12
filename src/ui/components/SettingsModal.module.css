@@ -1,0 +1,46 @@
+.header {
+  border-top: 8px solid var(--fs-ink);
+  padding: 18px 24px 14px;
+}
+.title {
+  font: 800 28px/1 var(--fs-font-display);
+}
+.body {
+  padding: 4px 24px 20px;
+}
+.volume {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 8px;
+}
+.percent {
+  font: 600 14px/1 var(--fs-font-mono);
+  text-align: right;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.volume,
+.row {
+  font-weight: 700;
+  font-size: 15px;
+}
+.note {
+  margin: 0;
+  line-height: 1.35;
+  color: var(--fs-muted);
+  font-size: 14px;
+}
+.divider {
+  border-top: 1px dashed var(--fs-stitch);
+  padding-top: 14px;
+  margin-top: 4px;
+}
+button.danger {
+  color: var(--fs-accent-ink);
+}

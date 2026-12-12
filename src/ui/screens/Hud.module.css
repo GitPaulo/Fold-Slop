@@ -14,7 +14,7 @@
 
 .best {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   padding: 10px 14px;
   border-radius: var(--fs-radius);
@@ -28,13 +28,16 @@
 
 /* --- goal tag ------------------------------------------------------------------ */
 .goal {
+  pointer-events: none;
+  width: max-content;
+  max-width: calc(100vw - 420px);
   left: 50%;
   transform: translateX(-50%);
   animation: hangIn 400ms var(--fs-ease-out) both;
 }
 
 .goal > div:last-child {
-  padding: 12px 18px 14px;
+  padding: 8px 16px 10px;
 }
 
 .goalHead {
@@ -56,14 +59,17 @@
 }
 
 .goalSteps {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  gap: 5px 12px;
   margin: 0;
   padding: 0;
   list-style: none;
   font-size: 14px;
   font-weight: 700;
+}
+
+.goalSteps:has(li:nth-child(3)) {
+  grid-template-columns: auto auto;
 }
 
 .goalSteps li {
@@ -103,6 +109,7 @@
 }
 
 .status {
+  min-width: 0;
   min-height: 52px;
   display: flex;
   align-items: center;
@@ -121,7 +128,8 @@
 .legend {
   display: flex;
   align-items: center;
-  gap: 20px;
+  flex-wrap: wrap;
+  gap: 6px 16px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -220,5 +228,86 @@
   from {
     transform: translate(-50%, -20px);
     opacity: 0;
+  }
+}
+
+@media (max-width: 1380px) {
+  .topLeft {
+    flex-direction: column;
+    align-items: start;
+  }
+  .legend {
+    font-size: 14px;
+  }
+}
+@media (max-height: 690px), (max-width: 1120px) {
+  .goal > div:last-child {
+    padding: 6px 10px;
+    margin: 4px;
+  }
+  .goalHead {
+    margin-bottom: 4px;
+  }
+  .goalTitle {
+    font-size: 19px;
+  }
+  .goalBody {
+    gap: 8px;
+  }
+  .goalSteps {
+    font-size: 13px;
+  }
+  .goalSteps li {
+    gap: 4px;
+  }
+  .legend {
+    display: grid;
+    grid-template-columns: auto auto;
+  }
+  .actions {
+    gap: 6px;
+  }
+  .actions button {
+    padding-inline: 12px;
+    gap: 6px;
+  }
+}
+@media (max-width: 960px) {
+  .goal {
+    max-width: calc(100vw - 235px);
+    left: auto;
+    right: var(--fs-edge);
+    transform: none;
+    animation: none;
+  }
+  .topRight {
+    top: 132px;
+    left: var(--fs-edge);
+    right: auto;
+    pointer-events: none;
+  }
+  .bar {
+    flex-wrap: wrap-reverse;
+    gap: 8px;
+  }
+  .actions {
+    margin-left: auto;
+  }
+  .legend {
+    display: flex;
+  }
+}
+@media (max-width: 730px) {
+  .goalBody {
+    flex-direction: column;
+  }
+  .goalSteps {
+    white-space: normal;
+  }
+  .goalSteps li {
+    white-space: normal;
+  }
+  .actions {
+    flex-wrap: wrap;
   }
 }

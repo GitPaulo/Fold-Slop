@@ -1,46 +1,47 @@
-# ADR 0003: Scoring semantics and calibration on simulated cloth
+# ADR 0003 – Scoring semantics and calibration on simulated cloth
 
-Status: accepted · 2026-12-12 · Ruleset version 1
+Accepted on 2026-12-12 for ruleset version 1.
 
 ## Decision
 
-- **Alignment** fits only yaw and translation (closed-form 2D Procrustes), never scale, against
-  every symmetric variant of every permitted profile; the best variant scores.
-- **Fold steps** are judged on stacking pairs: a moved vertex over its nearest stationary
-  vertex. A pair is *in place* if both vertices are near their targets and horizontally close.
-  - It is **inverted** if the "upper" vertex is clearly below (dy < −0.5 mm). Touching pairs
-    (|dy| ≤ 0.5 mm, common at the crease) count as stacked.
-  - A step is **reversed** (wrong layer order) when ≥ 30% of its pairs are inverted.
-  - Otherwise it is **incomplete** (missing fold) when fewer than 50% are in place.
+The [evaluator](../../src/domain/scoring/evaluate.ts) rejects invalid snapshots before scoring.
+For valid snapshots it compares every symmetric variant of each permitted profile. The variant
+with the most completed steps wins. Quality breaks ties, followed by uncapped quality.
+
+- **Alignment** fits yaw and translation using closed-form 2D Procrustes alignment with fixed scale.
+- **Fold steps** use pairs of vertices that should stack. A pair is in place if both vertices
+  are near their targets and horizontally close.
+  - An in-place pair is **inverted** if the expected upper vertex sits more than 0.5 mm
+    below the lower one. Touching layers at the crease count as stacked.
+  - A step is **reversed** when at least 30% of its pairs are inverted.
+  - Otherwise it is **incomplete** when fewer than 50% are in place with the correct layer order.
   - Either outcome caps quality at 59, below bronze.
-- **Neatness height** compares the 98th-percentile height with the target's real **stack
-  depth**: the thickest local stack, from compacted local layer ranks. Global layer indices
-  double with every fold (a shop-folded polo reaches index 15 while being 4–6 sheets thick);
-  they are kept only for ordering.
+- **Neatness** compares the 98th-percentile height with the thickest local stack and
+  rewards flatness away from creases. Global layer indices track ordering. Their range
+  can double with every fold. A shop-folded polo reaches index 15 while being four to six
+  sheets thick.
+
+The [ruleset](../../src/domain/scoring/types.ts) weights edge alignment at 35%, fold order at
+25%, footprint at 20%, neatness at 15% and placement at 5%. Bronze starts at 60, silver at 75,
+gold at 90 and perfect at 98. Points equal `round(basePoints * quality / 100)` with base points
+of 100 for tutorial garments, 150 for everyday and 200 for advanced.
 
 ## Why the thresholds changed
 
-The first thresholds (stepPass 0.75, "reversed" = in place but not clearly above) came from
-idealised fixtures. On real solver output:
+The original rules required 75% of pairs to pass and treated touching layers as reversed.
+These rules came from idealised fixtures and failed on two real folds.
 
-- A good half fold with a rolled corner was labelled "reversed" and scored 59. It had **1**
-  inverted pair; its misses were a rolled-under corner and 22 pairs lying touching.
-- A towel whose second fold landed a few centimetres short was capped at 59. Being sloppy should
-  cost alignment points, not count as a missing fold.
+- A good half fold with a rolled corner scored 59. It had just one inverted pair and 22
+  touching pairs.
+- A towel whose second fold landed a few centimetres short also scored 59. The shortfall
+  should reduce alignment points while still counting as a completed fold.
 
 After recalibration, the same captured states score 86 / 93 / 96 (handkerchief) and
 85 / 92 / 73 (towel). Inside-out folds are still caught, now through inverted pairs.
 
 ## Regression fixtures
 
-`tests/fixtures/sim/*.json` are positions captured from the GPU solver after scripted folds.
-`src/content/simFixtures.test.ts` pins each to a quality band. It also derives negative cases
-from real data: the same folds turned inside out, still moving, and half off the table.
-
-To add one, run:
-
-```
-SNAP_DIR=tests/fixtures/sim node tools/bench/game-probe.mjs <level> <runs>
-```
-
-Then inspect the screenshots and add a band.
+[Recorded folds](../../tests/fixtures/sim/) contain positions captured from the GPU solver.
+The [regression tests](../../src/content/simFixtures.test.ts) check each quality band and
+derive negative cases by reversing layers, adding motion and moving cloth off the table.
+Follow the [fixture capture guide](../garments.md#test-on-a-gpu) to add a case.

@@ -29,6 +29,35 @@
   left: var(--fs-edge);
 }
 
+.soundPrompt {
+  position: absolute;
+  bottom: var(--fs-edge);
+  right: var(--fs-edge);
+  padding: 10px 14px;
+  background: var(--fs-paper);
+  border-radius: var(--fs-radius);
+  font-size: 14px;
+}
+
+@media (max-width: 1120px) {
+  .corner {
+    flex-direction: column;
+    align-items: end;
+  }
+}
+
+@media (max-width: 800px) {
+  .corner {
+    position: absolute;
+    top: auto;
+    bottom: 76px;
+    left: 0;
+    right: 0;
+    flex-direction: row;
+    justify-content: center;
+  }
+}
+
 /* The logo: a care label hanging from the top edge. */
 .logo {
   left: 50%;
@@ -61,21 +90,6 @@
   gap: 12px;
   width: min(400px, calc(100vw - 32px));
   transform: translate(-50%, -50%);
-}
-
-.stat {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 14px 8px 8px;
-  border-radius: 999px;
-  background: var(--fs-paper);
-  box-shadow: var(--fs-shadow-chip);
-  font-weight: 700;
-}
-
-.statValue {
-  font: 600 14px/1 var(--fs-font-mono);
 }
 
 @keyframes fadeIn {

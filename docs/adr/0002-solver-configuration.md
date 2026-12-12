@@ -1,16 +1,23 @@
-# ADR 0002: Solver configuration and hand control
+# ADR 0002 – Solver configuration and hand control
 
-Status: accepted · 2026-12-12 · Evidence: `docs/spike-m0.md`, `tools/bench/game-probe.mjs`
+Accepted on 2026-12-12 based on the [feasibility study](../spike-m0.md) and
+[game probe](../../tools/bench/game-probe.mjs).
 
 ## Decision
 
-`createWorld` with `fixedDt 1/240`, `maxSubsteps 4`, 5 solver iterations, `precision 'auto'`
-(f16 where supported), and contact `refreshMode 'substep'`, `queryRadius 0.016`,
-`restExclusionRadius 0.02`, default barrier radius (2 mm). The "Fast" setting uses 1/180 s,
-3 substeps and 4 iterations; "Precise" uses `'dat-exact'`.
+The [cloth runtime](../../src/engine/NedoClothRuntime.ts) configures the solver when loading a garment.
 
-Hands and pins are force-capped patch grabs. Their targets move toward the requested point at a
-bounded speed **in simulated time**: 1.1 m/s, or 0.45 m/s when within 3.5 cm of the table.
+| Preset   | Time step | Max substeps | Iterations | Contact refresh |
+| -------- | --------- | ------------ | ---------- | --------------- |
+| Fast     | 1/180 s   | 3            | 4          | `substep`       |
+| Balanced | 1/240 s   | 4            | 5          | `substep`       |
+| Precise  | 1/240 s   | 4            | 5          | `dat-exact`     |
+
+All presets use automatic precision (f16 where supported), a 16 mm query radius,
+a 20 mm rest exclusion radius and the default 2 mm barrier radius.
+
+Hands and pins grab a patch of cloth with a force limit. Targets move at up to 1.1 m/s
+in simulation time. Within 3.5 cm of the table the limit falls to 0.45 m/s.
 
 ## Why
 
@@ -20,30 +27,24 @@ bounded speed **in simulated time**: 1.1 m/s, or 0.45 m/s when within 3.5 cm of 
   folds failed). It remains an opt-in quality setting.
 - A thicker cloth barrier (3 mm) did not remove intersections and made folds worse, so the
   default stays.
-- Self-intersections in towel folds were traced, move by move, to *dragging a corner low and
-  sideways across the stack*, never to the main lift-and-carry. Two fixes followed:
-  - the slower near-table hand speed, which protects players too;
-  - the scripted tidy moves now lift, carry and lower, and only grab what is exposed on top.
-
-  Together these took two-step towel folds from about 50% of runs ending with intersections to
-  1 in 8.
+- Dragging a corner low and sideways across the stack caused self-intersections. We reduced
+  hand speed near the table and changed scripted corrections to lift, carry and lower only
+  exposed cloth. The share of two-step towel folds ending with intersections fell from about
+  half of runs to one in eight.
 - Speed limits are in simulated time because when the solver falls behind real time (heavy GPU
   load), wall-clock targets teleport and tear through contact.
 
-## Simulated time is the gameplay clock
+## Simulation time and settling
 
-With `maxSubsteps 4` at 240 Hz the solver advances at most 16.7 ms per frame. Below 60 FPS, or
-when other software saturates the GPU, the cloth therefore runs in **slow motion** rather than
-spending ever more GPU time to catch up. Anything that depends on cloth motion is measured in
-simulated time (`ClothRuntime.simTime`):
+All three presets advance at most 16.7 ms per frame. Below 60 FPS the cloth moves in slow
+motion. Scripted play and settling use `ClothRuntime.simTime` so a slow frame alone cannot
+make a fold time out.
 
-- Settling: quiet for 0.5 s simulated, or give up after 8 s simulated. A 40 s wall-clock cap
-  applies if the solver stalls.
-- Scripted play pacing.
-
-Otherwise a player on a busy GPU would have their fold thrown out as "unsettled". When the
-solver keeps under 60% of real time for 3 s while folding, the player gets a one-time notice
-(`SLOW_GPU_NOTICE`).
+[GameSession](../../src/application/GameSession.ts) waits for 0.5 seconds of quiet motion or
+8 seconds of simulated time, with a 40-second wall-clock limit if the solver stalls. The
+player's attempt timer uses elapsed wall time and excludes pauses. The
+[speed monitor](../../src/app/createGame.ts) warns the player after three consecutive
+one-second samples below 60% of real time.
 
 ## Known limits
 
@@ -55,5 +56,5 @@ solver keeps under 60% of real time for 3 s while folding, the player gets a one
   can interpenetrate. Measured over 10 handkerchief folds: 0–3 such pairs, all inside the
   crease band, and **0 anywhere else**. The GPU e2e therefore requires zero intersections
   outside the crease and at most 12 inside it.
-- Folded cloth never fully stops; 1–3 vertices keep buzzing, so settle detection uses p95 and
-  mean speed.
+- One to three vertices can keep moving after a fold, so settle detection uses the 95th
+  percentile and mean speed.

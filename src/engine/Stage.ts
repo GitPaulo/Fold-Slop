@@ -12,6 +12,8 @@ export type FrameCallback = (dt: number, now: number) => void;
 
 const HOME_POS = new THREE.Vector3(0, 0.98, 0.86);
 const HOME_TARGET = new THREE.Vector3(0, 0, 0.04);
+// The home shot is offset for composition. Orbit about the actual centre of the table.
+const ORBIT_TARGET = new THREE.Vector3(TABLE.zone.x, TABLE.topY, TABLE.zone.z);
 const TWEEN_S = 0.6;
 
 /**
@@ -23,9 +25,9 @@ export type CameraShot =
 
 interface Tween {
   t: number;
-  readonly fromPos: THREE.Vector3;
+  readonly fromOrbit: THREE.Spherical;
   readonly fromTarget: THREE.Vector3;
-  readonly toPos: THREE.Vector3;
+  readonly toOrbit: THREE.Spherical;
   readonly toTarget: THREE.Vector3;
 }
 
@@ -78,7 +80,8 @@ export class Stage {
     sc.left = -0.9;
     sc.right = 0.9;
     sc.top = 0.7;
-    sc.bottom = -0.7;
+    // Include the feet as well as the tabletop in the light's view.
+    sc.bottom = -1.1;
     sc.near = 0.5;
     sc.far = 4;
     key.shadow.bias = -0.0004;
@@ -98,6 +101,7 @@ export class Stage {
       new THREE.MeshStandardMaterial({ map: wood, roughness: 0.62, metalness: 0 }),
     );
     top.position.y = -0.02;
+    top.castShadow = true;
     top.receiveShadow = true;
     this.scene.add(top);
     const legMat = new THREE.MeshStandardMaterial({ color: 0x8a6440, roughness: 0.7 });
@@ -105,6 +109,8 @@ export class Stage {
       for (const sz of [-1, 1]) {
         const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.72, 0.05), legMat);
         leg.position.set(sx * (w / 2 - 0.06), -0.4, sz * (d / 2 - 0.06));
+        leg.castShadow = true;
+        leg.receiveShadow = true;
         this.scene.add(leg);
       }
     const floor = new THREE.Mesh(
@@ -217,20 +223,20 @@ export class Stage {
 
   setOrbit(enabled: boolean) {
     if (enabled && !this.controls) {
+      // Re-entering during the return animation hands the camera back to the player immediately.
+      this.tween = null;
       this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-      this.controls.target.copy(this.lookTarget);
+      this.controls.target.copy(ORBIT_TARGET);
+      this.controls.enablePan = false;
       this.controls.enableDamping = !this.reducedMotion;
       this.controls.minDistance = 0.4;
       this.controls.maxDistance = 2.2;
       this.controls.maxPolarAngle = Math.PI * 0.47;
       this.controls.update();
     } else if (!enabled && this.controls) {
+      this.lookTarget.copy(this.controls.target);
       this.controls.dispose();
       this.controls = null;
-      // Orbit controls moved the camera freely: start the way back from where it now looks.
-      const dir = new THREE.Vector3();
-      this.camera.getWorldDirection(dir);
-      this.lookTarget.copy(this.camera.position).add(dir.multiplyScalar(0.9));
       this.shot = { kind: 'home' };
       this.moveTo(HOME_POS, HOME_TARGET);
     }
@@ -258,11 +264,15 @@ export class Stage {
       this.camera.lookAt(target);
       return;
     }
+    // Return around the pivot. A straight line from behind the table crosses the vertical
+    // axis, flipping the view as the camera passes directly overhead.
     this.tween = {
       t: 0,
-      fromPos: this.camera.position.clone(),
+      fromOrbit: new THREE.Spherical().setFromVector3(
+        this.camera.position.clone().sub(this.lookTarget),
+      ),
       fromTarget: this.lookTarget.clone(),
-      toPos: pos.clone(),
+      toOrbit: new THREE.Spherical().setFromVector3(pos.clone().sub(target)),
       toTarget: target.clone(),
     };
   }
@@ -272,8 +282,15 @@ export class Stage {
     if (!tw) return;
     tw.t = Math.min(1, tw.t + dt / TWEEN_S);
     const e = 1 - Math.pow(1 - tw.t, 3);
-    this.camera.position.lerpVectors(tw.fromPos, tw.toPos, e);
+    const { fromOrbit: from, toOrbit: to } = tw;
     this.lookTarget.lerpVectors(tw.fromTarget, tw.toTarget, e);
+    this.camera.position
+      .setFromSphericalCoords(
+        THREE.MathUtils.lerp(from.radius, to.radius, e),
+        THREE.MathUtils.lerp(from.phi, to.phi, e),
+        THREE.MathUtils.lerp(from.theta, to.theta, e),
+      )
+      .add(this.lookTarget);
     this.camera.lookAt(this.lookTarget);
     if (tw.t >= 1) this.tween = null;
   }

@@ -17,7 +17,7 @@ export function PauseMenu({ onLevels }: { onLevels: () => void }) {
   const { openHelp, openSettings } = useUi();
   const resume = () => session.resume();
 
-  useHotkeys({ Escape: resume, KeyH: openHelp, F1: openHelp });
+  useHotkeys({ Escape: resume, KeyH: openHelp, F1: openHelp, KeyS: openSettings, KeyL: onLevels });
 
   return (
     <>
@@ -41,14 +41,19 @@ export function PauseMenu({ onLevels }: { onLevels: () => void }) {
             Start over
           </Button>
           <div className={styles.pair}>
-            <Button variant="secondary" icon={<Icon name="help" />} onClick={openHelp}>
+            <Button variant="secondary" icon={<Icon name="help" />} onClick={openHelp} keyHint="H">
               How to play
             </Button>
-            <Button variant="secondary" icon={<Icon name="settings" />} onClick={openSettings}>
+            <Button
+              variant="secondary"
+              icon={<Icon name="settings" />}
+              onClick={openSettings}
+              keyHint="S"
+            >
               Settings
             </Button>
           </div>
-          <Button variant="quiet" icon={<Icon name="back" />} onClick={onLevels}>
+          <Button variant="quiet" icon={<Icon name="back" />} onClick={onLevels} keyHint="L">
             Back to levels
           </Button>
         </div>

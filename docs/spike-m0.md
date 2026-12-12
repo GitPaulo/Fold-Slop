@@ -1,17 +1,19 @@
-# M0 feasibility spike: NeDO towel on a table
+# M0 feasibility study – NeDO towel on a table
 
-Date: 2026-12-12 · Code: `spike.html`, `src/spike/spike.ts` (dev server only, never shipped) ·
-Drivers: `tools/bench/spike-bench.mjs`, `tools/bench/live-bench.mjs`
+These measurements from 2026-12-12 informed the [solver configuration](adr/0002-solver-configuration.md).
+The [prototype](../spike.html) and its [implementation](../src/spike/spike.ts) run only on
+the [development server](README.md#run-locally). The [spike benchmark](../tools/bench/spike-bench.mjs)
+and [live benchmark](../tools/bench/live-bench.mjs) exercise the prototype.
 
 ## Pinned versions
 
-| Package        | Version | Licence     | Notes                                                    |
-| -------------- | ------- | ----------- | -------------------------------------------------------- |
-| `nedo-web-sim` | 0.6.0   | Apache-2.0  | Bundled weights `nedo-2026-12-05` (Apache-2.0, upstream NeDO commit `df8f894`) |
-| `three`        | 0.187.0 | MIT         | Version the solver is tested against                     |
+| Package        | Version | Licence    | Notes                                                                          |
+| -------------- | ------- | ---------- | ------------------------------------------------------------------------------ |
+| `nedo-web-sim` | 0.6.0   | Apache-2.0 | Bundled weights `nedo-2026-12-05` (Apache-2.0, upstream NeDO commit `df8f894`) |
+| `three`        | 0.187.0 | MIT        | Version the solver is tested against                                           |
 
-The package ships `LICENSE` and `NOTICE`; both are reproduced in `public/THIRD_PARTY_NOTICES.txt`
-by the release build. Weights are inlined as data URLs inside the package, so no extra asset hosting.
+The [release build](../tools/build/thirdPartyNotices.ts) includes the solver's `LICENSE` and
+`NOTICE` in `dist/THIRD_PARTY_NOTICES.txt`. The package embeds weights as data URLs.
 
 ## Hardware
 
@@ -54,25 +56,30 @@ back to back under the same load and are reliable.
 4. **When the solver falls behind real time, grab targets effectively teleport.** With the
    default `overloadPolicy: 'drop'`, a cursor that moves 0.5 m in one wall-clock second can move
    it in 0.1 s of sim time, which is a high-speed drag and caused penetrations. The engine must
-   move the grab target toward the cursor at a bounded speed measured in *sim* time.
+   move the grab target toward the cursor at a bounded speed measured in _sim_ time.
 5. **One grab point drags the edge middle; corners lag and can flop back** (see screenshot in a
    local run, `perf-results/spike.png`). This is acceptable as a skill element; it is the reason
    the second anchor (pin) control exists.
 6. `cpu-ref` backend runs in Node (~60 ms per substep for 81 vertices): usable for tiny
    integration tests of the runtime adapter, not for content checks.
 
-## Decision (stop/go: **go**)
+## Decision
 
-Initial solver settings for the game (tuned per garment later):
+Proceed with NeDO. The initial configuration used these solver options.
 
 ```ts
 createWorld({
-  fixedDt: 1 / 240, maxSubsteps: 4, solverIterations: 5, precision: 'auto',
+  fixedDt: 1 / 240,
+  maxSubsteps: 4,
+  solverIterations: 5,
+  precision: 'auto',
   contact: { refreshMode: 'substep', queryRadius: 0.016, restExclusionRadius: 0.02 },
 });
-cloth material: cotton preset + dampingRate 1.0, strainDamping 0.004
-grab: stiffness ~220 N/m, maxForce ~1.2 N, damping 0.6, radius 2.5 cm; target speed-limited in sim time
 ```
 
-`'dat-exact'` remains available as a "high quality" setting for strong GPUs. Re-measure on a quiet
-GPU and a second desktop GPU before release (M4); the bench scripts are kept for that purpose.
+The cotton preset used `dampingRate` of 1.0 and `strainDamping` of 0.004. The grab used about
+220 N/m stiffness, 1.2 N maximum force, 0.6 damping and a 2.5 cm radius. Target speed was
+limited in simulation time.
+
+The study recommended keeping `dat-exact` available for strong GPUs and repeating the
+benchmarks on an idle GPU and a second desktop GPU before release.

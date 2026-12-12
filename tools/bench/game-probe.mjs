@@ -80,7 +80,8 @@ for (let i = 0; i < runs; i++) {
       join(process.env.SNAP_DIR, `${level}-${i}.json`),
       JSON.stringify({ level, run: i, quality: result?.quality, ...snap }),
     );
-  if (!result?.valid || nan || ix > 0) failures++;
+  // Same rule as the GPU e2e: none outside the crease band, at most 12 inside it (ADR 0002).
+  if (!result?.valid || nan || ixOut > 0 || ix > 12) failures++;
   const r = (f) => `${f.p50.toFixed(1)}/${f.p95.toFixed(1)}/${f.p99.toFixed(1)} n${f.frames}`;
   console.log(
     JSON.stringify({

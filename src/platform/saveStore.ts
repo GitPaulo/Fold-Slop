@@ -11,6 +11,9 @@ export const SAVE_VERSION = 1;
 const SettingsSchema = z.object({
   volume: z.number().min(0).max(1),
   muted: z.boolean(),
+  musicVolume: z.number().min(0).max(1),
+  uiSounds: z.boolean(),
+  showShortcuts: z.boolean(),
   reducedMotion: z.enum(['system', 'on', 'off']),
   showGuide: z.boolean(),
   quality: z.enum(['performance', 'balanced', 'quality']),

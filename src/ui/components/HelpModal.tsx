@@ -1,14 +1,12 @@
 /** How to play: the goal in one line, controls by device, and what a medal takes. */
 import { Modal } from '@mantine/core';
 import type { ReactNode } from 'react';
-import { MEDAL_THRESHOLDS } from '../../domain/scoring/types';
 import { Icon } from './Icon';
 import { KeyHint } from './KeyHint';
-import { MEDAL_NAME } from '../medals';
-import { MedalSeal } from './MedalSeal';
+import { MedalTargets } from './Medals';
 import styles from './HelpModal.module.css';
 
-const k = (key: string) => <KeyHint always>{key}</KeyHint>;
+const k = (key: string) => <KeyHint>{key}</KeyHint>;
 
 const CONTROLS: readonly [action: string, mouse: ReactNode, keys: ReactNode][] = [
   [
@@ -56,7 +54,13 @@ const CONTROLS: readonly [action: string, mouse: ReactNode, keys: ReactNode][] =
 
 export function HelpModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   return (
-    <Modal opened={opened} onClose={onClose} title="How to play" size="lg">
+    <Modal
+      opened={opened}
+      onClose={onClose}
+      title="How to play"
+      size="lg"
+      closeButtonProps={{ 'aria-label': 'Close help' }}
+    >
       <p className={styles.goal}>
         Fold the cloth to match the goal. Lift an edge, carry it over and lay it down so the edges
         meet.
@@ -85,15 +89,7 @@ export function HelpModal({ opened, onClose }: { opened: boolean; onClose: () =>
 
       <h3 className={styles.heading}>Medals</h3>
       <p className={styles.note}>Neat, flat folds with lined-up edges score highest.</p>
-      <ul className={styles.medals}>
-        {[...MEDAL_THRESHOLDS].reverse().map(([medal, min]) => (
-          <li key={medal}>
-            <MedalSeal medal={medal} size={26} decorative />
-            <span>{MEDAL_NAME[medal]}</span>
-            <span className={styles.min}>{min}%</span>
-          </li>
-        ))}
-      </ul>
+      <MedalTargets />
     </Modal>
   );
 }

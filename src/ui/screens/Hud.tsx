@@ -11,7 +11,8 @@ import { useGame, useHandView, useSessionView } from '../GameContext';
 import { useUi } from '../UiContext';
 import { useHoldKey } from '../useHoldKey';
 import { useHotkeys } from '../useHotkeys';
-import { useKeyboardMode } from '../inputMode';
+import { medalFor } from '../../domain/scoring/types';
+import { MedalSeal } from '../components/MedalSeal';
 import { Button } from '../components/Button';
 import { FoldDiagram } from '../components/FoldDiagram';
 import { Icon } from '../components/Icon';
@@ -35,6 +36,7 @@ export function Hud() {
   const settling = view.phase === 'settling';
   const folding = (view.phase === 'ready' || view.phase === 'playing') && !view.paused;
   const holdingAny = view.handles.length > 0;
+  const bestMedal = view.best ? medalFor(view.best.quality) : 'none';
 
   const toggleLook = () => {
     game.toggleCamera();
@@ -122,6 +124,7 @@ export function Hud() {
       {view.best && view.mode === 'challenge' && (
         <div className={styles.topRight}>
           <span className={styles.best}>
+            {bestMedal !== 'none' && <MedalSeal medal={bestMedal} size={28} />}
             <span className="eyebrow">Best</span>
             <span className={styles.bestValue}>{view.best.quality}%</span>
           </span>
@@ -134,8 +137,10 @@ export function Hud() {
         ) : (
           <>
             <div className={styles.status} aria-live="polite">
-              {hand.holding ? (
-                <Holding lift={hand.lift} pins={hand.pins} />
+              {orbit ? (
+                <strong>Drag to rotate. Turn off Look around to fold.</strong>
+              ) : hand.holding ? (
+                <Holding lift={hand.lift} pins={hand.pins} keyboard={hand.keyboard} />
               ) : (
                 <Legend pins={hand.pins} />
               )}
@@ -184,46 +189,37 @@ export function Hud() {
 }
 
 function Legend({ pins }: { pins: number }) {
-  const keyboard = useKeyboardMode();
+  const { showShortcuts } = useUi();
   return (
     <ul className={styles.legend} aria-label="Controls">
-      {keyboard ? (
-        <>
-          <li>
-            <KeyHint always>Arrows</KeyHint> Move
-          </li>
-          <li>
-            <KeyHint always>Space</KeyHint> Grab
-          </li>
-          <li>
-            <KeyHint always>P</KeyHint> Pin
-          </li>
-        </>
-      ) : (
-        <>
-          <li>
-            <Icon name="mouseLeft" size={20} /> Grab
-          </li>
-          <li>
-            <Icon name="mouseWheel" size={20} /> Lift
-          </li>
-          <li>
-            <Icon name="mouseRight" size={20} /> Pin
-          </li>
-        </>
+      {showShortcuts && (
+        <li>
+          <KeyHint>Arrows</KeyHint> Move
+        </li>
       )}
+      <li>
+        <Icon name="mouseLeft" size={20} /> Grab {showShortcuts && <KeyHint>Space</KeyHint>}
+      </li>
+      <li>
+        <Icon name="mouseWheel" size={20} /> Lift {showShortcuts && <KeyHint>Q / E</KeyHint>}
+      </li>
+      <li>
+        <Icon name="mouseRight" size={20} /> Pin {showShortcuts && <KeyHint>P</KeyHint>}
+      </li>
       {pins > 0 && <li className={styles.pins}>Pins {pins} of 2</li>}
     </ul>
   );
 }
 
-function Holding({ lift, pins }: { lift: number; pins: number }) {
-  const keyboard = useKeyboardMode();
+function Holding({ lift, pins, keyboard }: { lift: number; pins: number; keyboard: boolean }) {
+  const { showShortcuts } = useUi();
   const share = Math.min(1, Math.max(0, (lift - LIFT.min) / (LIFT.max - LIFT.min)));
   return (
     <div className={styles.holding}>
       <div className={styles.lift}>
-        <span className="eyebrow">{keyboard ? 'Q and E' : 'Scroll'}</span>
+        <span className="eyebrow">Lift</span>
+        <Icon name="mouseWheel" size={20} />
+        {showShortcuts && <KeyHint>Q / E</KeyHint>}
         <div
           className={styles.gauge}
           role="meter"
@@ -236,7 +232,7 @@ function Holding({ lift, pins }: { lift: number; pins: number }) {
         </div>
       </div>
       <p className={styles.holdingText}>
-        <strong>Holding.</strong> Let go to lay it down.
+        <strong>Holding.</strong> {keyboard ? 'Press Space to release.' : 'Let go to lay it down.'}
       </p>
       {pins > 0 && <span className={styles.pins}>Pins {pins} of 2</span>}
     </div>

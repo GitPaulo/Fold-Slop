@@ -1,38 +1,51 @@
-# ADR 0001: Modular monolith with ports and adapters
+# ADR 0001 – Modular monolith with ports and adapters
 
-Status: accepted · 2026-12-12
+Accepted on 2026-12-12.
 
 ## Context
 
-The game couples a GPU cloth solver, a 3D renderer, browser APIs and a React UI. Scoring must
-be deterministic and testable without a GPU, and the solver library is young (0.x) and may be
-swapped or upgraded.
+Fold Slop ships as one static app. The cloth simulation needs a GPU, but scoring must be
+deterministic and testable in Node. The solver is still at version 0.x and may change.
 
 ## Decision
 
-One deployable static app, split into layers with import rules enforced by ESLint
-(`eslint.config.js`):
+Keep game rules independent of rendering, browser APIs and the solver.
+[ESLint](../../eslint.config.js) enforces import restrictions in the domain and application layers.
 
-| Layer | Path | May depend on | Notes |
-| --- | --- | --- | --- |
-| Domain | `src/domain` | nothing outside itself (no browser globals, three, nedo, React) | Geometry generation, fold targets, fold planner, scoring, progression rules |
-| Application | `src/application` | domain | `GameSession` state machine + **ports** (`ClothRuntime`, `SaveStore`, `Clock`, `AudioPort`) |
-| Engine | `src/engine` | domain, application ports, three, nedo | `NedoClothRuntime` adapter, `Stage`, `InputController`, `GuideView` |
-| Platform | `src/platform` | application ports | `localStorage` saves, Web Audio, clock, capability checks |
-| Content | `src/content` | domain | Garment manifests (JSON) + level list, validated on load |
-| App | `src/app` | everything | Composition root (`createGame`) and the `?debug` API |
-| UI | `src/ui` | app, application (views), domain types | React + Mantine overlay; the canvas sits behind it |
+| Layer                                 | Responsibility                                                                                                           |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| [Domain](../../src/domain/)           | Geometry, fold targets, planning, scoring and progression. Pure functions over data.                                     |
+| [Content](../../src/content/)         | Validate garment manifests and levels. Build and cache level bundles on demand.                                          |
+| [Application](../../src/application/) | Own session state and define [ports](../../src/application/ports.ts) for cloth, saves, time and audio.                   |
+| [Engine](../../src/engine/)           | Run [NeDO](https://github.com/scottstts/NeDO-Web-Sim) on the three.js renderer's WebGPU device. Handle input and guides. |
+| [Platform](../../src/platform/)       | Implement browser storage, audio, the clock and WebGPU checks.                                                           |
+| [App](../../src/app/)                 | Wire the adapters into the session and expose the optional debug API.                                                    |
+| [UI](../../src/ui/)                   | Render the React and Mantine overlay above the canvas.                                                                   |
 
-- `GameSession` is the single owner of game state: `idle → loading → ready → playing → settling →
-  scored` (+ `error`). Commands invalid for the phase are rejected and logged.
-- High-frequency cloth state never enters React; the UI reads small immutable views through
-  `useSyncExternalStore`.
-- Async solver readbacks carry a `generation`; results from a reset or reloaded cloth are dropped.
-- The engine is a lazily loaded chunk (`import('../app/createGame')`): the capability check and
-  boot screen do not wait for three.js and the solver's inlined network weights (~4.5 MB gz).
+## How a fold reaches the results screen
+
+1. [App](../../src/ui/App.tsx) checks WebGPU availability. [GameShell](../../src/ui/GameShell.tsx)
+   then loads [createGame](../../src/app/createGame.ts) lazily so the boot screen can appear
+   before three.js and the solver weights arrive. The shell owns the [device lifecycle](0004-gpu-lifecycle.md).
+2. [GameSession](../../src/application/GameSession.ts) starts in `idle`. Starting a level moves it
+   through `loading` to `ready` once the runtime has loaded the garment. The first grab starts
+   the clock and enters `playing`.
+3. [InputController](../../src/engine/InputController.ts) dispatches commands to the session.
+   The session checks the phase and forwards accepted cloth operations through `ClothRuntime`.
+   [React subscribes](../../src/ui/GameContext.ts) to small session and hand views. Per-frame
+   vertex positions stay in the engine.
+4. Submitting releases the handles and enters `settling`. The session checks [motion](0002-solver-configuration.md)
+   before reading a snapshot. It discards stale results when the attempt or cloth generation changes.
+5. The [evaluator](../../src/domain/scoring/evaluate.ts) compares the snapshot with the permitted
+   targets. The session enters `scored` and publishes the [score breakdown](0003-scoring-calibration.md).
+   A failed load or scoring exception enters `error`.
+
+Only valid challenge results can update a personal best. Higher quality wins and a faster time
+breaks ties. [Progression](../../src/domain/progression/levels.ts) requires at least bronze on
+each prerequisite. Practice allows locked levels and undo.
 
 ## Consequences
 
-- Domain and application are tested in Node with fakes (`GameSession.test.ts`, scoring and
-  content tests); the GPU path is covered by `tests/e2e/*.gpu.spec.ts`.
-- Swapping the solver means writing another `ClothRuntime`.
+A replacement solver implements `ClothRuntime`. [Session tests](../../src/application/GameSession.test.ts)
+use fakes, while [GPU tests](../../tests/e2e/) exercise the real adapters. See the
+[development guide](../README.md#check-a-change) for the commands.

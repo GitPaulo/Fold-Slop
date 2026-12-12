@@ -29,7 +29,7 @@ import type {
 import type { LevelBundle } from '../domain/bundle';
 import type { SpawnTransform } from '../domain/progression/levels';
 import type { ClothSnapshot } from '../domain/scoring/evaluate';
-import { TABLE } from '../domain/table';
+import { TABLE, clampToReach } from '../domain/table';
 import type { Stage } from './Stage';
 import { garmentAlbedo, weaveNormal } from './textures';
 
@@ -283,6 +283,9 @@ export class NedoClothRuntime implements ClothRuntime {
 
   grab(id: HandleId, vertex: number, target: Vec3): void {
     if (!this.body || !this.bundle) return;
+    // The port is the last line of defence for the solver: ignore impossible requests.
+    if (!Number.isInteger(vertex) || vertex < 0 || vertex >= this.bundle.geometry.vertexCount)
+      return;
     this.releaseHandle(id);
     const at = new THREE.Vector3(
       this.proxyPositions[vertex * 3]!,
@@ -299,7 +302,8 @@ export class NedoClothRuntime implements ClothRuntime {
       damping: 0.6,
       radius: isPin ? 0.018 : this.bundle.manifest.grabRadius,
     });
-    const desired = new THREE.Vector3(...target);
+    const reach = clampToReach(target[0], target[1], target[2]);
+    const desired = reach ? new THREE.Vector3(...reach) : at.clone();
     if (isPin) desired.y = TABLE.topY + PIN_HEIGHT;
     this.handles.set(id, { grab, vertex, current: at, desired });
   }
@@ -307,7 +311,8 @@ export class NedoClothRuntime implements ClothRuntime {
   moveHandle(id: HandleId, target: Vec3): void {
     const h = this.handles.get(id);
     if (!h) return;
-    h.desired.set(target[0], Math.max(TABLE.topY + 0.002, target[1]), target[2]);
+    const reach = clampToReach(target[0], target[1], target[2]);
+    if (reach) h.desired.set(...reach);
   }
 
   releaseHandle(id: HandleId): void {

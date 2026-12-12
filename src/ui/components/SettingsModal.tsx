@@ -1,52 +1,94 @@
-import { Button, Group, Modal, SegmentedControl, Slider, Stack, Switch, Text } from '@mantine/core';
+import { Group, Modal, SegmentedControl, Slider, Stack, Switch } from '@mantine/core';
 import { useState } from 'react';
 import type { Settings } from '../../application/ports';
 import { useGame, useSessionView } from '../GameContext';
+import { Button } from './Button';
+import styles from './SettingsModal.module.css';
+
+const percent = (v: number) => `${Math.round(v * 100)}%`;
+
+function Volume({
+  label,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  disabled: boolean;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <div className={styles.volume}>
+      <span>{label}</span>
+      <Slider
+        thumbLabel={label}
+        thumbValueText={percent}
+        min={0}
+        max={1}
+        step={0.05}
+        value={value}
+        label={null}
+        onChange={onChange}
+        disabled={disabled}
+      />
+      <span className={styles.percent}>{value === 0 ? 'Off' : percent(value)}</span>
+    </div>
+  );
+}
 
 export function SettingsModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const { session } = useGame();
   const s = useSessionView().save.settings;
   const [confirmReset, setConfirmReset] = useState(false);
   const set = (patch: Partial<Settings>) => session.updateSettings(patch);
+  const close = () => {
+    setConfirmReset(false);
+    onClose();
+  };
+
   return (
-    <Modal opened={opened} onClose={onClose} title="Settings" centered>
-      <Stack gap="md">
-        <div>
-          <Text size="sm" fw={600} mb={4} id="volume-label">
-            Sound volume
-          </Text>
-          <Slider
-            aria-labelledby="volume-label"
-            min={0}
-            max={1}
-            step={0.05}
-            value={s.volume}
-            label={(v) => `${Math.round(v * 100)}%`}
-            onChange={(volume) => set({ volume })}
-            disabled={s.muted}
+    <Modal
+      opened={opened}
+      onClose={close}
+      title="Settings"
+      size={510}
+      centered
+      closeButtonProps={{ 'aria-label': 'Close settings' }}
+      classNames={{ title: styles.title, header: styles.header, body: styles.body }}
+    >
+      <Stack gap="sm">
+        <Group justify="space-between">
+          <span className="eyebrow">Sound</span>
+          <Switch
+            label="Mute all sound"
+            checked={s.muted}
+            onChange={(e) => set({ muted: e.currentTarget.checked })}
           />
-        </div>
-        <Switch
-          label="Mute all sound"
-          checked={s.muted}
-          onChange={(e) => set({ muted: e.currentTarget.checked })}
+        </Group>
+        <Volume
+          label="Master volume"
+          value={s.volume}
+          disabled={s.muted}
+          onChange={(volume) => set({ volume })}
         />
-        <div>
-          <Text size="sm" fw={600} mb={4}>
-            Reduced motion
-          </Text>
-          <SegmentedControl
-            fullWidth
-            aria-label="Reduced motion"
-            value={s.reducedMotion}
-            onChange={(v) => set({ reducedMotion: v as Settings['reducedMotion'] })}
-            data={[
-              { value: 'system', label: 'Follow system' },
-              { value: 'on', label: 'On' },
-              { value: 'off', label: 'Off' },
-            ]}
-          />
-        </div>
+        <Volume
+          label="Menu music"
+          value={s.musicVolume}
+          disabled={s.muted}
+          onChange={(musicVolume) => set({ musicVolume })}
+        />
+        <Switch
+          label="Hover and click sounds"
+          checked={s.uiSounds}
+          onChange={(e) => set({ uiSounds: e.currentTarget.checked })}
+        />
+        <span className={`eyebrow ${styles.divider}`}>Controls</span>
+        <Switch
+          label="Show keyboard shortcuts"
+          checked={s.showShortcuts}
+          onChange={(e) => set({ showShortcuts: e.currentTarget.checked })}
+        />
         <Switch
           label="Show the fold guide in practice"
           checked={s.showGuide}
@@ -57,12 +99,23 @@ export function SettingsModal({ opened, onClose }: { opened: boolean; onClose: (
           checked={s.invertWheel}
           onChange={(e) => set({ invertWheel: e.currentTarget.checked })}
         />
-        <div>
-          <Text size="sm" fw={600} mb={4}>
-            Simulation quality
-          </Text>
+        <span className={`eyebrow ${styles.divider}`}>Display</span>
+        <div className={styles.row}>
+          <span>Reduced motion</span>
           <SegmentedControl
-            fullWidth
+            aria-label="Reduced motion"
+            value={s.reducedMotion}
+            onChange={(v) => set({ reducedMotion: v as Settings['reducedMotion'] })}
+            data={[
+              { value: 'system', label: 'Follow system' },
+              { value: 'on', label: 'On' },
+              { value: 'off', label: 'Off' },
+            ]}
+          />
+        </div>
+        <div className={styles.row}>
+          <span>Simulation quality</span>
+          <SegmentedControl
             aria-label="Simulation quality"
             value={s.quality}
             onChange={(v) => set({ quality: v as Settings['quality'] })}
@@ -72,34 +125,41 @@ export function SettingsModal({ opened, onClose }: { opened: boolean; onClose: (
               { value: 'quality', label: 'Precise' },
             ]}
           />
-          <Text size="xs" c="dimmed" mt={4}>
-            Takes effect when the next garment is laid out. “Precise” needs a strong GPU.
-          </Text>
         </div>
-        <Group justify="space-between" mt="sm">
+        <p className={styles.note}>
+          Quality changes apply to the next garment. Precise needs a strong GPU.
+        </p>
+        <Group className={styles.divider} justify="space-between">
           {confirmReset ? (
-            <Group gap="xs">
-              <Text size="sm">Erase all medals and bests?</Text>
-              <Button
-                color="red"
-                size="xs"
-                onClick={() => {
-                  session.resetProgress();
-                  setConfirmReset(false);
-                }}
-              >
-                Erase
-              </Button>
-              <Button size="xs" variant="subtle" onClick={() => setConfirmReset(false)}>
-                Cancel
-              </Button>
-            </Group>
+            <>
+              <span>Erase all medals and bests?</span>
+              <Group gap="xs">
+                <Button
+                  className={styles.danger}
+                  onClick={() => {
+                    session.resetProgress();
+                    setConfirmReset(false);
+                  }}
+                >
+                  Erase
+                </Button>
+                <Button onClick={() => setConfirmReset(false)}>Cancel</Button>
+              </Group>
+            </>
           ) : (
-            <Button variant="subtle" color="red" size="xs" onClick={() => setConfirmReset(true)}>
-              Reset progress…
-            </Button>
+            <>
+              <Button
+                variant="quiet"
+                className={styles.danger}
+                onClick={() => setConfirmReset(true)}
+              >
+                Reset progress…
+              </Button>
+              <Button variant="primary" keyHint="Esc" onClick={close}>
+                Done
+              </Button>
+            </>
           )}
-          <Button onClick={onClose}>Done</Button>
         </Group>
       </Stack>
     </Modal>

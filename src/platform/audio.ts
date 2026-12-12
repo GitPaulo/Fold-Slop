@@ -1,22 +1,67 @@
-/**
- * Procedurally synthesised sound cues (Web Audio API). No audio assets to license or load.
- * The AudioContext is created lazily on the first cue, which always follows a user gesture.
- */
-import type { AudioPort, SoundCue } from '../application/ports';
+/** One master bus for the streamed menu recording and synthesised one-shot effects. */
+import {
+  DEFAULT_SETTINGS,
+  type AudioPort,
+  type Settings,
+  type SoundCue,
+} from '../application/ports';
+import { MenuMusic } from './menuMusic';
+
+type Cue = SoundCue | 'hover' | 'click';
 
 export class WebAudioPort implements AudioPort {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
-  private volume = 0.7;
-  private muted = false;
-  private lastAt: Partial<Record<SoundCue, number>> = {};
+  private music: MenuMusic | null = null;
+  private settings = DEFAULT_SETTINGS;
+  private inMenu = false;
+  private lastAt: Partial<Record<Cue, number>> = {};
 
-  setVolume(volume: number, muted: boolean) {
-    this.volume = volume;
-    this.muted = muted;
-    if (this.master) this.master.gain.value = muted ? 0 : volume * 0.6;
+  constructor() {
+    window.addEventListener('pointerdown', this.unlock, true);
+    window.addEventListener('keydown', this.unlock, true);
+    document.addEventListener('visibilitychange', this.sync);
   }
+
+  configure(settings: Settings, inMenu: boolean) {
+    this.settings = settings;
+    this.inMenu = inMenu;
+    this.sync();
+  }
+
+  private get volume() {
+    return this.settings.muted || document.hidden ? 0 : this.settings.volume * 0.6;
+  }
+
+  // A fresh browser profile can suspend Web Audio until a click or key press.
+  private unlock = () => {
+    if (!this.volume) return;
+    const ctx = this.ensure();
+    if (ctx?.state === 'suspended') void ctx.resume().catch(() => {});
+    if (this.inMenu && this.settings.musicVolume > 0) this.music?.resume();
+  };
+
+  private sync = () => {
+    const level = this.inMenu && this.volume ? this.settings.musicVolume : 0;
+    const ctx = level ? this.ensure() : this.ctx;
+    if (!ctx || !this.master) return;
+    this.master.gain.setTargetAtTime(this.volume, ctx.currentTime, 0.012);
+    if (level && ctx.state === 'running') {
+      this.music ??= new MenuMusic(ctx, this.master);
+      this.music.setLevel(level);
+    } else {
+      this.music?.setLevel(0, !this.volume || ctx.state !== 'running');
+    }
+  };
+
+  // The title screen offers an unobtrusive prompt only when autoplay is blocked.
+  waitingForGesture = () => this.ctx?.state === 'suspended';
+  subscribe = (notify: () => void) => {
+    const ctx = this.ctx;
+    ctx?.addEventListener('statechange', notify);
+    return () => ctx?.removeEventListener('statechange', notify);
+  };
 
   private ensure(): AudioContext | null {
     if (this.ctx) return this.ctx;
@@ -24,8 +69,9 @@ export class WebAudioPort implements AudioPort {
     try {
       this.ctx = new AudioContext();
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : this.volume * 0.6;
+      this.master.gain.value = this.volume;
       this.master.connect(this.ctx.destination);
+      this.ctx.onstatechange = this.sync;
       const len = Math.floor(this.ctx.sampleRate * 0.4);
       this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const data = this.noise.getChannelData(0);
@@ -40,16 +86,23 @@ export class WebAudioPort implements AudioPort {
     return this.ctx;
   }
 
-  play(cue: SoundCue): void {
-    if (this.muted || this.volume <= 0) return;
+  play(cue: Cue): void {
+    if (!this.volume) return;
+    if ((cue === 'hover' || cue === 'click') && !this.settings.uiSounds) return;
     const ctx = this.ensure();
-    if (!ctx || !this.master) return;
-    if (ctx.state === 'suspended') void ctx.resume();
+    // Never queue a series of hover sounds behind the browser's autoplay lock.
+    if (!ctx || !this.master || ctx.state !== 'running') return;
     const now = ctx.currentTime;
-    // Avoid machine-gunning rapid repeats.
-    if ((this.lastAt[cue] ?? -1) > now - 0.06) return;
+    if ((this.lastAt[cue] ?? -1) > now - (cue === 'hover' ? 0.12 : 0.06)) return;
     this.lastAt[cue] = now;
     switch (cue) {
+      case 'hover':
+        this.tone(now, 540, 640, 0.065, 'sine', 0.085);
+        break;
+      case 'click':
+        this.tone(now, 460, 285, 0.085, 'sine', 0.19);
+        this.rustle(now, 1800, 0.044, 0.14);
+        break;
       case 'grab':
         this.rustle(now, 1600, 0.09, 0.5);
         break;
@@ -112,7 +165,14 @@ export class WebAudioPort implements AudioPort {
   }
 
   dispose() {
-    void this.ctx?.close();
+    window.removeEventListener('pointerdown', this.unlock, true);
+    window.removeEventListener('keydown', this.unlock, true);
+    document.removeEventListener('visibilitychange', this.sync);
+    this.music?.dispose();
+    if (this.ctx) {
+      this.ctx.onstatechange = null;
+      void this.ctx.close();
+    }
     this.ctx = null;
   }
 }

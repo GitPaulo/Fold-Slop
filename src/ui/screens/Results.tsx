@@ -13,13 +13,13 @@ import { useHotkeys } from '../useHotkeys';
 import { Button, type ButtonProps } from '../components/Button';
 import { Icon } from '../components/Icon';
 import { MedalSeal } from '../components/MedalSeal';
-import { MEDAL_NAME } from '../medals';
+import { MEDAL_NAME, MEDAL_STEPS } from '../medals';
 import { Tag } from '../components/Tag';
 import { formatTime } from '../format';
 import { nextMedal, resultCopy } from '../resultCopy';
 import styles from './Results.module.css';
 
-const BRONZE_AT = 60;
+const BRONZE_AT = MEDAL_STEPS[0]![1];
 /**
  * The result ignores input for a moment, so a double-click on Done folding or a key still held
  * from folding can't skip it before the player has seen it.
@@ -43,7 +43,14 @@ function ResultsPanel({ r, onLevels }: { r: ScoreBreakdown; onLevels: () => void
   const view = useSessionView();
   const shown = useCountUp(r.valid ? r.quality : 0, !game.reducedMotion());
   const primaryRef = useRef<HTMLButtonElement>(null);
-  const armed = useArmed(ARM_MS, () => primaryRef.current?.focus());
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setArmed(true), ARM_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  useEffect(() => {
+    if (armed) primaryRef.current?.focus();
+  }, [armed]);
 
   const copy = resultCopy(r);
   const challenge = view.mode === 'challenge';
@@ -113,7 +120,10 @@ function ResultsPanel({ r, onLevels }: { r: ScoreBreakdown; onLevels: () => void
         data-outcome={copy.outcome}
       >
         <div className={styles.head}>
-          <span className="eyebrow">{view.levelTitle}</span>
+          <span className="eyebrow">
+            {view.levelTitle}
+            {!challenge && ' · Practice'}
+          </span>
           <span className={styles.time}>
             <Icon name="clock" size={14} label="Time" />
             {formatTime(session.elapsedMs())}
@@ -122,17 +132,20 @@ function ResultsPanel({ r, onLevels }: { r: ScoreBreakdown; onLevels: () => void
 
         {copy.outcome === 'medal' ? (
           <div className={styles.hero}>
-            <MedalSeal medal={r.medal} size={112} stamp={!game.reducedMotion()} />
+            <MedalSeal medal={r.medal} size={104} stamp={!game.reducedMotion()} decorative />
             <div>
               <h2 className={styles.title}>{copy.title}</h2>
-              <p className={styles.score} data-testid="quality" data-value={r.quality}>
-                {shown}%
-              </p>
+              <div className={styles.earned}>
+                <p className={styles.score} data-testid="quality" data-value={r.quality}>
+                  {shown}%
+                </p>
+                <strong>{MEDAL_NAME[r.medal]}</strong>
+              </div>
               <div className={styles.meta}>
                 {showNewBest && <span className={styles.newBest}>New best</span>}
                 {next && (
                   <span className={styles.nextMedal}>
-                    {MEDAL_NAME[next.medal]} at {next.at}
+                    {MEDAL_NAME[next.medal]} at {next.at}%
                   </span>
                 )}
               </div>
@@ -153,7 +166,7 @@ function ResultsPanel({ r, onLevels }: { r: ScoreBreakdown; onLevels: () => void
               <p className={styles.tipTitle}>
                 {METRIC_LABELS[copy.tipMetric]}
                 <span className={styles.tipScore}>
-                  {Math.round(r.metrics[copy.tipMetric] * 100)}
+                  {Math.round(r.metrics[copy.tipMetric] * 100)}%
                 </span>
               </p>
             )}
@@ -161,7 +174,7 @@ function ResultsPanel({ r, onLevels }: { r: ScoreBreakdown; onLevels: () => void
           </div>
         )}
 
-        <div className={styles.actions} data-armed={armed}>
+        <div className={styles.actions} inert={!armed}>
           <Button
             variant="primary"
             size="lg"
@@ -211,27 +224,10 @@ function MissBar({ result, shown }: { result: ScoreBreakdown; shown: number }) {
         <span className={styles.barMark} style={{ left: `${BRONZE_AT}%` }} />
       </div>
       <span className={styles.barLabel} style={{ left: `${BRONZE_AT}%` }}>
-        Bronze at {BRONZE_AT}
+        Bronze at {BRONZE_AT}%
       </span>
     </div>
   );
-}
-
-/** False for `ms` after mount, then true (and `onArm` runs once). */
-function useArmed(ms: number, onArm: () => void): boolean {
-  const [armed, setArmed] = useState(false);
-  const arm = useRef(onArm);
-  useEffect(() => {
-    arm.current = onArm;
-  });
-  useEffect(() => {
-    const id = setTimeout(() => {
-      setArmed(true);
-      arm.current();
-    }, ms);
-    return () => clearTimeout(id);
-  }, [ms]);
-  return armed;
 }
 
 /** Counts up to `target` once, quickly. Shows the final value straight away without motion. */

@@ -11,6 +11,8 @@
   top: 50%;
   right: max(var(--fs-edge), 6vw);
   width: min(400px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
   transform: translateY(-50%);
   animation: slideIn 420ms var(--fs-ease-out) 120ms both;
 }
@@ -47,9 +49,16 @@
   font-size: 17px;
 }
 
+.earned {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 18px;
+}
+
 .score {
   margin: 4px 0 0;
-  font: 800 56px/1 var(--fs-font-display);
+  font: 800 48px/1 var(--fs-font-display);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
 }
@@ -153,10 +162,6 @@
   flex-direction: column;
   gap: 10px;
   margin-top: 20px;
-}
-
-.actions[data-armed='false'] {
-  pointer-events: none;
 }
 
 .secondary {

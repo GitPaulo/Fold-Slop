@@ -63,6 +63,12 @@ test('menu leads with the lesson, then with Continue', async ({ page }) => {
   // The result takes input once it has focused its main action.
   await expect(page.getByTestId('next-level')).toBeFocused();
   await page.keyboard.press('Escape'); // → Levels
+  await expect(page.getByRole('group', { name: 'Challenge medals' })).toContainText(
+    /^1 of \d+ medals/,
+  );
+  await expect(
+    page.getByRole('list', { name: 'Medal thresholds' }).locator('[aria-current]'),
+  ).toHaveCount(1);
   await page.keyboard.press('Escape'); // → menu
   await expect(page.getByRole('button', { name: /^Continue/ })).toBeFocused();
   await expect(page.getByRole('button', { name: /^Continue/ })).toContainText('Pocket square');
@@ -232,5 +238,159 @@ test('look around is off while holding cloth', async ({ page }) => {
   await expect(look).toBeDisabled();
   await page.keyboard.press('c');
   expect(await run<boolean>(page, 'return api.game.stage.orbiting;')).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('shortcut hints survive input changes and honour saved preferences', async ({ page }) => {
+  const errors: string[] = [];
+  await boot(page, errors);
+  const play = page.getByRole('button', { name: /^Play/ });
+  await expect(play.locator('kbd')).toHaveText('Enter');
+  await page.keyboard.press('Tab');
+  await play.hover();
+  await expect(play.locator('kbd')).toHaveText('Enter');
+
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('switch', { name: 'Show keyboard shortcuts' }).click();
+  await page.getByRole('switch', { name: 'Hover and click sounds' }).click();
+  await page.getByRole('switch', { name: 'Show the fold guide in practice' }).click();
+  await page.getByRole('slider', { name: 'Menu music' }).press('Home');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('button kbd')).toHaveCount(0);
+  await page.evaluate(() => sessionStorage.setItem('fs-kept', 'yes'));
+  await page.reload();
+  await expect(play).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('button kbd')).toHaveCount(0);
+  // Hints can be hidden without disabling shortcuts or removing the help reference.
+  await page.keyboard.press('h');
+  await expect(page.getByRole('dialog').getByText('Enter')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.keyboard.press('s');
+  await expect(page.getByRole('slider', { name: 'Menu music' })).toHaveAttribute(
+    'aria-valuenow',
+    '0',
+  );
+  await expect(page.getByRole('switch', { name: 'Hover and click sounds' })).not.toBeChecked();
+  await page.getByRole('switch', { name: 'Show keyboard shortcuts' }).click();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(play.locator('kbd')).toBeVisible();
+  await page.getByRole('button', { name: 'Practice' }).click();
+  await expect(page.getByText(/fold guide is off/)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a mouse grab still releases after lifting with E', async ({ page }) => {
+  const errors: string[] = [];
+  await boot(page, errors);
+  await run(page, "await api.start('first-fold','challenge');");
+  const { width, height } = page.viewportSize()!;
+  await page.mouse.move(width / 2, height / 2);
+  await page.mouse.down();
+  await expect(page.getByRole('meter', { name: 'Lift' })).toBeVisible();
+  await page.keyboard.down('e');
+  await expect
+    .poll(() => run<number>(page, 'return api.game.input.getView().lift;'))
+    .toBeGreaterThan(0.08);
+  await page.keyboard.up('e');
+  await page.mouse.up();
+  await expect(page.getByRole('meter', { name: 'Lift' })).toHaveCount(0);
+  await expect(page.getByTestId('tutorial')).toContainText('Match the edges');
+  await page.getByRole('button', { name: 'Got it' }).click();
+  await expect(page.getByTestId('tutorial')).toContainText('Done folding');
+  expect(errors).toEqual([]);
+});
+
+test('four-step diagrams fit and the first hoodie grab clears the goal at 720p', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await boot(page, errors);
+  await page.getByRole('button', { name: 'Practice' }).click();
+  for (const level of ['polo', 'hoodie']) {
+    await page.getByTestId('level-' + level).click();
+    const panel = page.locator('[aria-labelledby="level-name"]');
+    await expect(panel.getByRole('img', { name: /How to fold/ })).toBeVisible();
+    expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  }
+  await expect(page.getByRole('button', { name: 'Play Hoodie' })).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: 'Play Hoodie' }).click();
+  await expect(page.getByTestId('hud-title')).toHaveText('Hoodie', { timeout: 30000 });
+  // Probe a point just inside the top edge, accounting for the random practice pose.
+  const tip = await run<{ x: number; y: number }>(
+    page,
+    `
+    const {stage,runtime,session}=api.game;
+    let top={x:0,y:innerHeight};
+    for(let i=0;i<session.currentBundle().geometry.vertexCount;i++){
+      const p=runtime.vertexPosition(i).project(stage.camera);
+      const y=(1-p.y)*innerHeight/2;
+      if(y<top.y) top={x:(1+p.x)*innerWidth/2,y};
+    }
+    return top;
+  `,
+  );
+  const goal = await page.getByRole('region', { name: 'Goal' }).boundingBox();
+  expect(goal!.y + goal!.height).toBeLessThan(tip.y);
+  await page.mouse.move(tip.x, tip.y + 9);
+  await page.mouse.down();
+  await expect(page.getByRole('meter', { name: 'Lift' })).toBeVisible();
+  await page.mouse.up();
+  expect(errors).toEqual([]);
+});
+
+test('menu audio loops, respects mute and stops for gameplay', async ({ page }) => {
+  const errors: string[] = [];
+  // Observe the browser's actual player and effects without replacing audio playback.
+  await page.addInitScript(() => {
+    const createSource = AudioContext.prototype.createMediaElementSource;
+    AudioContext.prototype.createMediaElementSource = function (element) {
+      element.hidden = true;
+      document.body.append(element);
+      return createSource.call(this, element);
+    };
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (when) {
+      const root = document.documentElement;
+      root.dataset.tones = String(Number(root.dataset.tones ?? 0) + 1);
+      start.call(this, when);
+    };
+  });
+  await boot(page, errors);
+  await page.mouse.click(20, 200);
+  const music = page.locator('audio');
+  const tones = () => page.evaluate(() => Number(document.documentElement.dataset.tones ?? 0));
+  await expect(music).toHaveCount(1);
+  await expect(music).toHaveJSProperty('loop', true);
+  await expect
+    .poll(() => music.evaluate((el: HTMLAudioElement) => el.currentTime))
+    .toBeGreaterThan(0);
+
+  const settings = page.getByRole('button', { name: 'Settings' });
+  const before = await tones();
+  await settings.hover();
+  await expect.poll(tones).toBeGreaterThan(before);
+  const hovered = await tones();
+  await settings.click();
+  await expect.poll(tones).toBeGreaterThan(hovered);
+  const mute = page.getByRole('switch', { name: 'Mute all sound' });
+  await mute.click();
+  await expect(music).toHaveJSProperty('paused', true);
+  await mute.click();
+  await expect(music).toHaveJSProperty('paused', false);
+  await page.getByRole('switch', { name: 'Hover and click sounds' }).click();
+  const disabled = await tones();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Practice' }).click();
+  await expect(music).toHaveJSProperty('paused', false);
+  expect(await tones()).toBe(disabled);
+
+  await page.getByRole('button', { name: 'Play First fold' }).click();
+  await expect(music).toHaveJSProperty('paused', true);
+  await expect(page.getByTestId('hud-title')).toBeVisible({ timeout: 30000 });
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Back to levels' }).click();
+  await expect(music).toHaveJSProperty('paused', false);
   expect(errors).toEqual([]);
 });

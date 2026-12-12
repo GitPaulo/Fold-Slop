@@ -2,7 +2,9 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: min(380px, calc(100vw - 32px));
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
   transform: translate(-50%, -50%);
   text-align: center;
   animation: popIn 220ms var(--fs-ease-out) both;

@@ -1,71 +1,43 @@
 .seal {
-  --fill: var(--fs-gold);
-  --ring: var(--fs-gold-ring);
-  display: inline-flex;
   flex: none;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  border-radius: 50%;
-  background: var(--fill);
   color: var(--fs-ink);
-  box-shadow:
-    inset 0 0 0 4px var(--ring),
-    inset 0 0 0 8px var(--fill),
-    inset 0 0 0 9.5px var(--ring),
-    0 4px 10px rgba(0, 0, 0, 0.25);
-  transform: rotate(-8deg);
+  filter: drop-shadow(0 2px 1px rgb(27 42 74 / 0.14));
 }
-
-.name {
-  font-family: var(--fs-font-mono);
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-.value {
-  font: 800 1em/1 var(--fs-font-display);
-}
-
 .bronze {
   --fill: var(--fs-bronze);
+  --shine: #ffe1c3;
   --ring: var(--fs-bronze-ring);
+  color: #663920;
 }
-
 .silver {
   --fill: var(--fs-silver);
+  --shine: #fff;
   --ring: var(--fs-silver-ring);
+  color: #465975;
 }
-
+.gold,
 .perfect {
-  --fill: var(--fs-ink);
-  --ring: var(--fs-gold);
+  --fill: var(--fs-gold);
+  --shine: #fff4b7;
+  --ring: var(--fs-gold-ring);
+  color: #79460f;
+}
+.perfect {
   color: var(--fs-perfect-text);
 }
-
-.none {
-  background: transparent;
-  color: var(--fs-muted);
-  box-shadow: inset 0 0 0 2.5px #c5cad4;
-  transform: none;
-}
-
 .stamp {
-  animation: stamp 380ms var(--fs-ease-out) 450ms both;
+  animation: stamp 380ms var(--fs-ease-out) 300ms both;
 }
-
 @keyframes stamp {
   0% {
     opacity: 0;
-    transform: rotate(-8deg) scale(1.6);
+    transform: rotate(-12deg) scale(1.45);
   }
   70% {
     opacity: 1;
-    transform: rotate(-8deg) scale(0.94);
+    transform: scale(0.94);
   }
   100% {
-    transform: rotate(-8deg) scale(1);
+    transform: scale(1);
   }
 }

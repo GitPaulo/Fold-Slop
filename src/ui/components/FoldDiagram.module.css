@@ -2,11 +2,14 @@
   display: inline-flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  gap: 5px;
 }
 
 .frame {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   /* Fold lines run past the cloth; keep them inside the frame. */
   overflow: hidden;
 }

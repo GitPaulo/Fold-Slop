@@ -21,6 +21,14 @@ import { Results } from './screens/Results';
 
 type MenuPage = { readonly page: 'main' } | { readonly page: 'levels'; readonly mode: PlayMode };
 
+// Resolve the whole control, including icons, key hints and Mantine's portalled controls.
+function controlAt(target: EventTarget | null) {
+  if (!(target instanceof Element)) return null;
+  const control = target.closest('button, input[type="checkbox"], input[type="radio"], label');
+  const input = control instanceof HTMLLabelElement ? control.control : control;
+  return input?.matches(':disabled, [aria-disabled="true"]') ? null : input;
+}
+
 export function Overlay() {
   const game = useGame();
   const { session } = game;
@@ -28,14 +36,16 @@ export function Overlay() {
   const [menu, setMenu] = useState<MenuPage>({ page: 'main' });
   const [selected, setSelected] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'help' | 'settings' | null>(null);
+  const { showShortcuts } = view.save.settings;
 
   const ui = useMemo<UiApi>(
     () => ({
+      showShortcuts,
       modalOpen: dialog !== null,
       openHelp: () => setDialog('help'),
       openSettings: () => setDialog('settings'),
     }),
-    [dialog],
+    [dialog, showShortcuts],
   );
 
   // Reduced motion (Settings or system) also turns off UI animation: styles.css keys off this.
@@ -108,7 +118,20 @@ export function Overlay() {
 
   return (
     <UiContext.Provider value={ui}>
-      <div className="overlay">
+      <div
+        className="overlay"
+        onPointerOverCapture={(event) => {
+          if (event.pointerType === 'touch' || event.buttons) return;
+          const control = controlAt(event.target);
+          if (control && control !== controlAt(event.relatedTarget)) game.audio.play('hover');
+        }}
+        onClickCapture={(event) => {
+          // A label forwards its click to the input. Only play that second event.
+          const control = controlAt(event.target);
+          if (event.target instanceof Node && control?.contains(event.target))
+            game.audio.play('click');
+        }}
+      >
         {body}
         {view.notice && <Notice message={view.notice} onClose={() => session.dismissNotice()} />}
         <SettingsModal opened={dialog === 'settings'} onClose={() => setDialog(null)} />

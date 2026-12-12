@@ -1,12 +1,15 @@
-/** A key chip that only keyboard players see. Hidden from assistive tech (shortcuts are listed in How to play). */
-import { useKeyboardMode } from '../inputMode';
+/** A key label. Help text stays readable even when button hints are disabled. */
 import styles from './KeyHint.module.css';
 
-export function KeyHint({ children, always = false }: { children: string; always?: boolean }) {
-  const keyboard = useKeyboardMode();
-  if (!keyboard && !always) return null;
+export function KeyHint({
+  children,
+  decorative = false,
+}: {
+  children: string;
+  decorative?: boolean;
+}) {
   return (
-    <kbd className={styles.kbd} aria-hidden>
+    <kbd className={styles.kbd} aria-hidden={decorative || undefined}>
       {children}
     </kbd>
   );

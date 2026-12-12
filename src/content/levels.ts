@@ -17,12 +17,12 @@ export const LEVELS: readonly LevelDef[] = [
     tutorial: [
       {
         title: 'Grab the cloth',
-        body: 'Press and hold the left mouse button on the right edge of the handkerchief. (Keyboard: arrows move the hand, Space grabs.)',
+        body: 'Hold the right edge with the left mouse button. On a keyboard, move with the arrows and press Space to grab.',
         waitFor: 'grab',
       },
       {
         title: 'Lift and carry',
-        body: 'Keep holding and move over to the left edge. Scroll the wheel (or Q/E) to lift higher so the cloth clears the table.',
+        body: 'Carry the edge to the left. Scroll up or press E to lift, then scroll down or press Q to lower it.',
         waitFor: 'release',
       },
       {
@@ -31,8 +31,8 @@ export const LEVELS: readonly LevelDef[] = [
         waitFor: 'fold',
       },
       {
-        title: 'Submit',
-        body: 'Happy with it? Press Submit (or Enter). The cloth settles, then your fold is scored.',
+        title: 'Finish the fold',
+        body: 'Choose Done folding or press Enter. Once the cloth settles, you’ll see your score.',
         waitFor: 'submit',
       },
     ],

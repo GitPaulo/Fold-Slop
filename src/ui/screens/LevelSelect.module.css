@@ -85,8 +85,7 @@
 
 .tags {
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px 14px;
+  gap: 14px;
   padding: 6px 0 0 12px;
 }
 
@@ -97,7 +96,8 @@
   align-items: center;
   gap: 4px;
   width: 108px;
-  height: clamp(112px, 15vh, 132px);
+  min-width: 0;
+  height: clamp(124px, 15vh, 140px);
   padding: 0 6px 8px;
   border: 0;
   background: var(--fs-label);
@@ -157,8 +157,10 @@
 }
 
 .tagStatus {
+  gap: 4px;
+  font: 600 12px/1 var(--fs-font-mono);
   display: inline-flex;
-  height: 18px;
+  height: 22px;
   align-items: center;
   color: var(--fs-ink-2);
 }
@@ -168,12 +170,13 @@
   align-self: center;
   max-height: 100%;
   overflow: auto;
+  min-width: 0;
 }
 
 .detailsBody {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
 }
 
 .levelName {
@@ -182,7 +185,7 @@
 }
 
 .blurb {
-  margin: 0;
+  margin: 0 0 8px;
   color: var(--fs-ink-2);
   line-height: 1.4;
 }
@@ -228,48 +231,11 @@
   border-top: 1.5px dashed var(--fs-stitch);
 }
 
-.medals {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.medals li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--fs-ink-2);
-}
-
-.medals li[data-earned] {
-  color: var(--fs-ink);
-  font-weight: 700;
-}
-
-.medalMin {
-  margin-left: auto;
-  font: 600 14px/1 var(--fs-font-mono);
-}
-
-.best {
+.medalHead {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  margin: 14px 0 0;
-}
-
-.bestValue {
-  font: 800 22px/1 var(--fs-font-display);
-}
-
-.perfect {
-  font: 600 11px/1 var(--fs-font-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--fs-accent-text);
+  justify-content: space-between;
+  font-size: 14px;
 }
 
 .note {
@@ -282,7 +248,7 @@
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
-  margin-top: 22px;
+  margin-top: 16px;
 }
 
 .lockedNote {
@@ -294,10 +260,93 @@
   color: var(--fs-ink-2);
 }
 
-/* Narrow windows: panel under the lines. */
-@media (max-width: 980px) {
+@media (max-height: 780px) {
+  .details > div:last-child {
+    padding: 12px 16px 14px;
+  }
+  .detailsBody {
+    gap: 10px;
+  }
+  .side,
+  .howTo {
+    padding-top: 8px;
+  }
+  .howTo {
+    gap: 6px;
+    margin-top: 0;
+  }
+  .steps {
+    gap: 4px;
+  }
+  .playRow {
+    margin-top: 12px;
+  }
+  .playRow button {
+    min-height: 52px;
+  }
+}
+@media (max-width: 1140px) {
   .body {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr) 354px;
+    gap: 20px;
+  }
+  .line {
+    display: block;
+    background-position: 0 24px;
+  }
+  .lineLabel {
+    display: block;
+    margin-bottom: 4px;
+  }
+  .tags {
+    padding-left: 6px;
+    gap: 10px;
+  }
+  .tag {
+    width: min(108px, calc((100% - 40px) / 5));
+  }
+  .details > div:last-child {
+    padding-inline: 14px;
+  }
+}
+@media (max-width: 900px), (max-height: 600px) {
+  .header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
     overflow: auto;
+    padding: 6px;
+    align-content: start;
+  }
+  .rack {
+    gap: 18px;
+  }
+  .details {
+    max-height: none;
+    overflow: visible;
+  }
+  .detailsBody {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(275px, 1fr);
+  }
+  .detailsBody > div {
+    min-width: 0;
+  }
+  .side {
+    border-top: 0;
+  }
+}
+@media (max-width: 660px) {
+  .detailsBody {
+    display: flex;
+  }
+  .tags {
+    flex-wrap: wrap;
+  }
+  .tag {
+    width: 96px;
   }
 }

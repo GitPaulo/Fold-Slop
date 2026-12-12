@@ -78,3 +78,16 @@
     transform: translateY(6px);
   }
 }
+
+@media (max-width: 1050px) {
+  .card {
+    width: min(260px, 29vw);
+    padding: 10px 12px;
+  }
+  .text {
+    font-size: 14px;
+  }
+  .foot {
+    flex-wrap: wrap;
+  }
+}

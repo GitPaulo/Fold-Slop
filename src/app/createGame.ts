@@ -61,7 +61,8 @@ export async function createGame(container: HTMLElement): Promise<Game> {
     else stage.start();
     if (v.phase !== prev?.phase) frameShot(v.phase);
     input.syncHandles();
-    audio.setVolume(s.volume, s.muted);
+    if (s !== prev?.save.settings || v.phase !== prev?.phase)
+      audio.configure(s, v.phase === 'idle');
     stage.reducedMotion = reducedMotion();
     runtime.setQuality(s.quality);
     const guideKey = (x: SessionView | null) =>

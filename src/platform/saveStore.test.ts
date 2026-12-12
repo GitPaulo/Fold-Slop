@@ -36,7 +36,13 @@ describe('LocalSaveStore', () => {
     const s = new MapStorage();
     const store = new LocalSaveStore(s);
     const data = {
-      settings: { ...DEFAULT_SETTINGS, volume: 0.2 },
+      settings: {
+        ...DEFAULT_SETTINGS,
+        volume: 0.2,
+        musicVolume: 0,
+        uiSounds: false,
+        showShortcuts: false,
+      },
       bests: { 'first-fold': best },
       tutorialDone: true,
     };
@@ -49,9 +55,17 @@ describe('LocalSaveStore', () => {
     const s = new MapStorage();
     s.setItem(
       SAVE_KEY,
-      JSON.stringify({ version: 1, settings: { volume: 0.1 }, bests: {}, tutorialDone: false }),
+      JSON.stringify({
+        version: 1,
+        settings: { volume: 0.1 },
+        bests: { 'first-fold': best },
+        tutorialDone: false,
+      }),
     );
-    expect(new LocalSaveStore(s).load().settings).toEqual({ ...DEFAULT_SETTINGS, volume: 0.1 });
+    const save = new LocalSaveStore(s).load();
+    expect(save.settings).toEqual({ ...DEFAULT_SETTINGS, volume: 0.1 });
+    expect(save.settings.showShortcuts).toBe(true);
+    expect(save.bests['first-fold']).toEqual(best);
   });
 
   it('migrates unversioned saves', () => {

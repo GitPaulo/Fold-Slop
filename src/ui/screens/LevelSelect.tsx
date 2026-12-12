@@ -1,12 +1,12 @@
 /**
- * Level select. Every level is in view at once, no scrolling: one washing line per difficulty,
+ * Level select. One washing line per difficulty,
  * garments pegged along it. The selected one opens in the panel on the right with how to fold
  * it and what a medal takes; its Play button is the main action and has focus.
  * Arrows move around the lines (up and down switch lines), Enter plays, Esc goes back.
  */
 import { useMemo, useRef } from 'react';
 import { TIER_ORDER, type LevelDef, type PlayMode } from '../../domain/progression/levels';
-import { MEDAL_THRESHOLDS, medalFor, type Medal, type Tier } from '../../domain/scoring/types';
+import { medalFor, type Medal, type Tier } from '../../domain/scoring/types';
 import { useGame, useSessionView } from '../GameContext';
 import { useUi } from '../UiContext';
 import { useHotkeys } from '../useHotkeys';
@@ -17,7 +17,8 @@ import { MedalSeal } from '../components/MedalSeal';
 import { MEDAL_NAME } from '../medals';
 import { Silhouette } from '../components/Silhouette';
 import { Tag } from '../components/Tag';
-import { hasMedal } from '../progress';
+import { MedalSummary, MedalTargets } from '../components/Medals';
+import { hasMedal, progressOf } from '../progress';
 import screen from './Screen.module.css';
 import styles from './LevelSelect.module.css';
 
@@ -26,9 +27,6 @@ const TIER_LABEL: Readonly<Record<Tier, string>> = {
   everyday: 'Everyday',
   advanced: 'Tricky',
 };
-
-/** Medals in ascending order, for the "what it takes" list. */
-const MEDAL_STEPS = [...MEDAL_THRESHOLDS].reverse().filter(([m]) => m !== 'perfect');
 
 export function LevelSelect({
   mode,
@@ -65,14 +63,12 @@ export function LevelSelect({
   const play = () => {
     if (!locked(selected)) void session.start(selected.id, mode);
   };
-  const medals = levels.filter((l) => hasMedal(save.bests, l.id)).length;
+  const progress = progressOf(levels, save.bests, save.tutorialDone);
 
   const select = (next: LevelDef) => {
     onSelect(next.id);
-    // Roving focus: if a tag has focus, focus follows the selection.
-    if (document.activeElement?.closest(`.${styles.rack}`)) {
-      lineRef.current?.querySelector<HTMLElement>(`[data-level="${next.id}"]`)?.focus();
-    }
+    // After navigating away from a mode switch, Enter should start the selected level.
+    lineRef.current?.querySelector<HTMLElement>(`[data-level="${next.id}"]`)?.focus();
   };
   const step = (delta: number) => {
     const i = flat.indexOf(selected);
@@ -125,13 +121,7 @@ export function LevelSelect({
             </button>
           ))}
         </div>
-        <span className={screen.stat}>
-          <MedalSeal medal={medals > 0 ? 'gold' : 'none'} size={28} decorative />
-          <span>
-            <span className={screen.statValue}>{medals}</span> of{' '}
-            <span className={screen.statValue}>{levels.length}</span> medals
-          </span>
-        </span>
+        <MedalSummary progress={progress} />
       </header>
 
       <div className={styles.body}>
@@ -151,6 +141,12 @@ export function LevelSelect({
                   const isLocked = locked(l);
                   const best = save.bests[l.id];
                   const medal: Medal = best ? medalFor(best.quality) : 'none';
+                  const earned = mode === 'challenge' && medal !== 'none' && best;
+                  const status = isLocked
+                    ? ', locked'
+                    : earned
+                      ? `, ${MEDAL_NAME[medal]}, ${earned.quality}%`
+                      : '';
                   const manifest = content.garments.get(l.garmentId);
                   const isSelected = l.id === selected.id;
                   return (
@@ -164,7 +160,7 @@ export function LevelSelect({
                       data-level={l.id}
                       data-testid={`level-${l.id}`}
                       data-locked={isLocked || undefined}
-                      aria-label={`${l.title}${isLocked ? ', locked' : medal !== 'none' && mode === 'challenge' ? `, ${MEDAL_NAME[medal]}` : ''}`}
+                      aria-label={l.title + status}
                       onClick={() => onSelect(l.id)}
                       onDoubleClick={() => !isLocked && void session.start(l.id, mode)}
                       onKeyDown={(e) => {
@@ -188,8 +184,11 @@ export function LevelSelect({
                       <span className={styles.tagStatus} aria-hidden>
                         {isLocked ? (
                           <Icon name="lock" size={16} />
-                        ) : mode === 'challenge' && medal !== 'none' ? (
-                          <MedalSeal medal={medal} size={20} decorative />
+                        ) : earned ? (
+                          <>
+                            <MedalSeal medal={medal} size={22} decorative />
+                            {earned.quality}%
+                          </>
                         ) : null}
                       </span>
                     </button>
@@ -230,7 +229,6 @@ function Details({
   const bundle = useMemo(() => content.bundle(level.id), [content, level.id]);
   const target = bundle.targets[0];
   const best = save.bests[level.id];
-  const bestMedal: Medal = best ? medalFor(best.quality) : 'none';
 
   return (
     <Tag className={styles.details} aria-labelledby="level-name">
@@ -265,27 +263,22 @@ function Details({
           {mode === 'practice' ? (
             <>
               <span className="eyebrow">Practice</span>
-              <p className={styles.note}>Undo and a fold guide are on. Scores aren't saved.</p>
+              <p className={styles.note}>
+                Undo is available. The fold guide is {save.settings.showGuide ? 'on' : 'off'}.
+                Scores aren't saved.
+              </p>
             </>
           ) : (
             <>
-              <span className="eyebrow">Medals</span>
-              <ul className={styles.medals}>
-                {MEDAL_STEPS.map(([m, min]) => (
-                  <li key={m} data-earned={best && best.quality >= min ? true : undefined}>
-                    <MedalSeal medal={m} size={22} decorative />
-                    <span>{MEDAL_NAME[m]}</span>
-                    <span className={styles.medalMin}>{min}%</span>
-                  </li>
-                ))}
-              </ul>
-              {best && (
-                <p className={styles.best}>
-                  <span className="eyebrow">Your best</span>
-                  <span className={styles.bestValue}>{best.quality}%</span>
-                  {bestMedal === 'perfect' && <span className={styles.perfect}>Perfect</span>}
-                </p>
-              )}
+              <div className={styles.medalHead}>
+                <span className="eyebrow">Medals</span>
+                {best && (
+                  <span>
+                    Your best <strong>{best.quality}%</strong>
+                  </span>
+                )}
+              </div>
+              <MedalTargets quality={best?.quality} />
             </>
           )}
         </div>
@@ -305,7 +298,7 @@ function Details({
           fullWidth
           disabled={locked}
           onClick={onPlay}
-          keyHint="Enter"
+          keyHint={locked ? undefined : 'Enter'}
         >
           {locked ? 'Locked' : `Play ${level.title}`}
         </Button>

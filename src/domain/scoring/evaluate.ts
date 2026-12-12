@@ -297,7 +297,7 @@ function scoreTarget(
   for (let i = 0; i < n; i++) heights[i] = P[i * 3 + 1]! - table.topY;
   heights.sort();
   const h98 = heights[Math.min(n - 1, Math.floor(n * 0.98))]!;
-  const expected = target.layerCount * ctx.layerSpacing + 0.01;
+  const expected = target.stackDepth * ctx.layerSpacing + 0.01;
   const heightScore = clamp01(1 - (h98 - expected) / 0.05);
   const neatness = 0.75 * flatness + 0.25 * heightScore;
 

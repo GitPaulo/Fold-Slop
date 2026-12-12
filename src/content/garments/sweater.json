@@ -1,0 +1,179 @@
+{
+  "format": 1,
+  "id": "sweater",
+  "version": 1,
+  "name": "Sweater",
+  "tier": "advanced",
+  "fabric": "knit",
+  "resolution": 0.024,
+  "outline": [
+    {
+      "at": [-0.23, 0.3],
+      "name": "hem-left"
+    },
+    {
+      "at": [0.23, 0.3],
+      "name": "hem-right"
+    },
+    {
+      "at": [0.23, -0.11],
+      "name": "armpit-right"
+    },
+    {
+      "at": [0.355, 0.145],
+      "name": "cuff-inner-right"
+    },
+    {
+      "at": [0.43, 0.11],
+      "name": "cuff-outer-right"
+    },
+    {
+      "at": [0.23, -0.29],
+      "name": "shoulder-right"
+    },
+    {
+      "at": [0.08, -0.32],
+      "name": "neck-right"
+    },
+    {
+      "at": [0.0647, -0.2935]
+    },
+    {
+      "at": [0.0247, -0.2772]
+    },
+    {
+      "at": [-0.0247, -0.2772]
+    },
+    {
+      "at": [-0.0647, -0.2935]
+    },
+    {
+      "at": [-0.08, -0.32],
+      "name": "neck-left"
+    },
+    {
+      "at": [-0.23, -0.29],
+      "name": "shoulder-left"
+    },
+    {
+      "at": [-0.43, 0.11],
+      "name": "cuff-outer-left"
+    },
+    {
+      "at": [-0.355, 0.145],
+      "name": "cuff-inner-left"
+    },
+    {
+      "at": [-0.23, -0.11],
+      "name": "armpit-left"
+    }
+  ],
+  "symmetries": ["mirrorX"],
+  "grabRadius": 0.03,
+  "profiles": [
+    {
+      "id": "half-sleeves",
+      "name": "Half, then sleeves",
+      "steps": [
+        {
+          "label": "Fold in half",
+          "hint": "Lay the left side over the right so the sleeves match",
+          "a": [0, -0.6],
+          "b": [0, 0.6]
+        },
+        {
+          "label": "Sleeves back",
+          "hint": "Fold both sleeves together back across the body",
+          "a": [0.23, 0.6],
+          "b": [0.23, -0.6]
+        }
+      ]
+    }
+  ],
+  "decor": [
+    {
+      "kind": "polyline",
+      "points": [
+        [0.08, -0.32],
+        [0.0739, -0.3028],
+        [0.0566, -0.2882],
+        [0.0306, -0.2784],
+        [0.0, -0.275],
+        [-0.0306, -0.2784],
+        [-0.0566, -0.2882],
+        [-0.0739, -0.3028],
+        [-0.08, -0.32]
+      ],
+      "width": 0.02,
+      "tone": "trim"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [-0.23, 0.27],
+        [0.23, 0.27]
+      ],
+      "width": 0.03,
+      "tone": "trim"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [0.37, 0.12],
+        [0.41, 0.09]
+      ],
+      "width": 0.035,
+      "tone": "trim"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [-0.37, 0.12],
+        [-0.41, 0.09]
+      ],
+      "width": 0.035,
+      "tone": "trim"
+    },
+    {
+      "kind": "polyline",
+      "points": [
+        [-0.12, -0.1],
+        [0, 0.0],
+        [0.12, -0.1]
+      ],
+      "width": 0.01,
+      "tone": "accent"
+    },
+    {
+      "kind": "polyline",
+      "points": [
+        [-0.12, -0.04],
+        [0, 0.06],
+        [0.12, -0.04]
+      ],
+      "width": 0.01,
+      "tone": "accent"
+    }
+  ],
+  "colours": [
+    {
+      "id": "oat",
+      "name": "Oatmeal",
+      "base": "#e6dac4",
+      "trim": "#a8916b",
+      "accent": "#7a5c3a"
+    },
+    {
+      "id": "berry",
+      "name": "Berry",
+      "base": "#d79aa6",
+      "trim": "#8c3a4e",
+      "accent": "#f3e3c3"
+    }
+  ],
+  "provenance": {
+    "author": "Fold Slop",
+    "licence": "MIT",
+    "notes": "Procedural flat pattern authored in-repo."
+  }
+}

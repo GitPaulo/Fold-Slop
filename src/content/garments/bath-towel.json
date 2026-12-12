@@ -1,0 +1,108 @@
+{
+  "format": 1,
+  "id": "bath-towel",
+  "version": 1,
+  "name": "Bath towel",
+  "tier": "tutorial",
+  "fabric": "terry",
+  "resolution": 0.025,
+  "outline": [
+    {
+      "at": [-0.36, -0.23],
+      "name": "top-left"
+    },
+    {
+      "at": [-0.36, 0.23],
+      "name": "bottom-left"
+    },
+    {
+      "at": [0.36, 0.23],
+      "name": "bottom-right"
+    },
+    {
+      "at": [0.36, -0.23],
+      "name": "top-right"
+    }
+  ],
+  "symmetries": ["mirrorX", "mirrorZ"],
+  "grabRadius": 0.03,
+  "profiles": [
+    {
+      "id": "half-half",
+      "name": "Lengthwise, then half",
+      "steps": [
+        {
+          "label": "Fold lengthwise",
+          "hint": "Bring the near long edge up onto the far long edge",
+          "a": [-0.7, 0],
+          "b": [0.7, 0]
+        },
+        {
+          "label": "Fold in half",
+          "hint": "Lay the right end over onto the left end",
+          "a": [0, 0.6],
+          "b": [0, -0.6]
+        }
+      ]
+    }
+  ],
+  "decor": [
+    {
+      "kind": "line",
+      "points": [
+        [-0.31, -0.23],
+        [-0.31, 0.23]
+      ],
+      "width": 0.018,
+      "tone": "trim"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [0.31, -0.23],
+        [0.31, 0.23]
+      ],
+      "width": 0.018,
+      "tone": "trim"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [-0.285, -0.23],
+        [-0.285, 0.23]
+      ],
+      "width": 0.006,
+      "tone": "accent"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [0.285, -0.23],
+        [0.285, 0.23]
+      ],
+      "width": 0.006,
+      "tone": "accent"
+    }
+  ],
+  "colours": [
+    {
+      "id": "sand",
+      "name": "Sand",
+      "base": "#ead8bd",
+      "trim": "#b98a52",
+      "accent": "#f4f1ea"
+    },
+    {
+      "id": "navy",
+      "name": "Harbour",
+      "base": "#c9d5e6",
+      "trim": "#2f4f7a",
+      "accent": "#f4f1ea"
+    }
+  ],
+  "provenance": {
+    "author": "Fold Slop",
+    "licence": "MIT",
+    "notes": "Procedural flat pattern authored in-repo."
+  }
+}

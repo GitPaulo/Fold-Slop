@@ -1,0 +1,214 @@
+{
+  "format": 1,
+  "id": "hoodie",
+  "version": 1,
+  "name": "Hoodie",
+  "tier": "advanced",
+  "fabric": "fleece",
+  "resolution": 0.024,
+  "outline": [
+    {
+      "at": [-0.22, 0.28],
+      "name": "hem-left"
+    },
+    {
+      "at": [0.22, 0.28],
+      "name": "hem-right"
+    },
+    {
+      "at": [0.22, -0.08],
+      "name": "armpit-right"
+    },
+    {
+      "at": [0.335, 0.16],
+      "name": "cuff-inner-right"
+    },
+    {
+      "at": [0.41, 0.13],
+      "name": "cuff-outer-right"
+    },
+    {
+      "at": [0.22, -0.26],
+      "name": "shoulder-right"
+    },
+    {
+      "at": [0.11, -0.28],
+      "name": "hood-base-right"
+    },
+    {
+      "at": [0.1128, -0.3476]
+    },
+    {
+      "at": [0.0919, -0.3807]
+    },
+    {
+      "at": [0.06, -0.4053]
+    },
+    {
+      "at": [0.0208, -0.4183]
+    },
+    {
+      "at": [-0.0208, -0.4183]
+    },
+    {
+      "at": [-0.06, -0.4053]
+    },
+    {
+      "at": [-0.0919, -0.3807]
+    },
+    {
+      "at": [-0.1128, -0.3476]
+    },
+    {
+      "at": [-0.11, -0.28],
+      "name": "hood-base-left"
+    },
+    {
+      "at": [-0.22, -0.26],
+      "name": "shoulder-left"
+    },
+    {
+      "at": [-0.41, 0.13],
+      "name": "cuff-outer-left"
+    },
+    {
+      "at": [-0.335, 0.16],
+      "name": "cuff-inner-left"
+    },
+    {
+      "at": [-0.22, -0.08],
+      "name": "armpit-left"
+    }
+  ],
+  "symmetries": ["mirrorX"],
+  "grabRadius": 0.03,
+  "profiles": [
+    {
+      "id": "hood-sleeves-half",
+      "name": "Hood, sleeves, half",
+      "steps": [
+        {
+          "label": "Hood down",
+          "hint": "Fold the hood down onto the chest",
+          "a": [0.7, -0.27],
+          "b": [-0.7, -0.27]
+        },
+        {
+          "label": "Right sleeve in",
+          "hint": "Fold the right sleeve across along the side seam",
+          "a": [0.22, 0.6],
+          "b": [0.22, -0.6]
+        },
+        {
+          "label": "Left sleeve in",
+          "hint": "Fold the left sleeve across along the side seam",
+          "a": [-0.22, -0.6],
+          "b": [-0.22, 0.6]
+        },
+        {
+          "label": "Fold up",
+          "hint": "Bring the hem up to the shoulders",
+          "a": [-0.7, 0.01],
+          "b": [0.7, 0.01]
+        }
+      ]
+    }
+  ],
+  "decor": [
+    {
+      "kind": "rect",
+      "points": [
+        [-0.12, 0.1],
+        [0.12, 0.22]
+      ],
+      "width": 0.006,
+      "tone": "seam"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [-0.22, 0.25],
+        [0.22, 0.25]
+      ],
+      "width": 0.03,
+      "tone": "trim"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [0.35, 0.14],
+        [0.39, 0.11]
+      ],
+      "width": 0.035,
+      "tone": "trim"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [-0.35, 0.14],
+        [-0.39, 0.11]
+      ],
+      "width": 0.035,
+      "tone": "trim"
+    },
+    {
+      "kind": "polyline",
+      "points": [
+        [-0.11, -0.28],
+        [-0.0966, -0.3333],
+        [-0.0866, -0.355],
+        [-0.0707, -0.3736],
+        [-0.05, -0.3879],
+        [-0.0259, -0.3969],
+        [0.0, -0.4],
+        [0.0259, -0.3969],
+        [0.05, -0.3879],
+        [0.0707, -0.3736],
+        [0.0866, -0.355],
+        [0.0966, -0.3333],
+        [0.11, -0.28]
+      ],
+      "width": 0.012,
+      "tone": "shade"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [-0.03, -0.27],
+        [-0.035, -0.17]
+      ],
+      "width": 0.004,
+      "tone": "accent"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [0.03, -0.27],
+        [0.035, -0.17]
+      ],
+      "width": 0.004,
+      "tone": "accent"
+    }
+  ],
+  "colours": [
+    {
+      "id": "grey",
+      "name": "Marl grey",
+      "base": "#b9bcc2",
+      "trim": "#4f5560",
+      "accent": "#e7d36c"
+    },
+    {
+      "id": "moss",
+      "name": "Moss",
+      "base": "#a8b98a",
+      "trim": "#4d5e34",
+      "accent": "#f0e9d6"
+    }
+  ],
+  "provenance": {
+    "author": "Fold Slop",
+    "licence": "MIT",
+    "notes": "Procedural flat pattern authored in-repo."
+  }
+}

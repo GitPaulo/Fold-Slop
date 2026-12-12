@@ -1,0 +1,140 @@
+{
+  "format": 1,
+  "id": "shorts",
+  "version": 1,
+  "name": "Shorts",
+  "tier": "everyday",
+  "fabric": "cotton",
+  "resolution": 0.02,
+  "outline": [
+    {
+      "at": [-0.24, -0.22],
+      "name": "waist-left"
+    },
+    {
+      "at": [-0.27, 0.16],
+      "name": "hem-out-left"
+    },
+    {
+      "at": [-0.04, 0.16],
+      "name": "hem-in-left"
+    },
+    {
+      "at": [0.0, 0.03],
+      "name": "crotch"
+    },
+    {
+      "at": [0.04, 0.16],
+      "name": "hem-in-right"
+    },
+    {
+      "at": [0.27, 0.16],
+      "name": "hem-out-right"
+    },
+    {
+      "at": [0.24, -0.22],
+      "name": "waist-right"
+    }
+  ],
+  "symmetries": ["mirrorX"],
+  "grabRadius": 0.026,
+  "profiles": [
+    {
+      "id": "half-half",
+      "name": "Leg on leg, then half",
+      "steps": [
+        {
+          "label": "Leg on leg",
+          "hint": "Fold the left leg over onto the right leg",
+          "a": [0, -0.6],
+          "b": [0, 0.6]
+        },
+        {
+          "label": "Fold down",
+          "hint": "Bring the waistband down to the hems",
+          "a": [0.7, -0.03],
+          "b": [-0.7, -0.03]
+        }
+      ]
+    }
+  ],
+  "decor": [
+    {
+      "kind": "line",
+      "points": [
+        [-0.24, -0.19],
+        [0.24, -0.19]
+      ],
+      "width": 0.03,
+      "tone": "trim"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [0, -0.22],
+        [0, 0.03]
+      ],
+      "width": 0.004,
+      "tone": "seam"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [-0.265, 0.13],
+        [-0.045, 0.13]
+      ],
+      "width": 0.004,
+      "tone": "seam"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [0.045, 0.13],
+        [0.265, 0.13]
+      ],
+      "width": 0.004,
+      "tone": "seam"
+    },
+    {
+      "kind": "polyline",
+      "points": [
+        [0.14, -0.15],
+        [0.2, -0.15],
+        [0.215, -0.08]
+      ],
+      "width": 0.004,
+      "tone": "seam"
+    },
+    {
+      "kind": "polyline",
+      "points": [
+        [-0.14, -0.15],
+        [-0.2, -0.15],
+        [-0.215, -0.08]
+      ],
+      "width": 0.004,
+      "tone": "seam"
+    }
+  ],
+  "colours": [
+    {
+      "id": "khaki",
+      "name": "Khaki",
+      "base": "#d9c9a3",
+      "trim": "#8a7348",
+      "accent": "#f4f1ea"
+    },
+    {
+      "id": "sky",
+      "name": "Sky",
+      "base": "#bcd7ea",
+      "trim": "#3f6f95",
+      "accent": "#f4f1ea"
+    }
+  ],
+  "provenance": {
+    "author": "Fold Slop",
+    "licence": "MIT",
+    "notes": "Procedural flat pattern authored in-repo."
+  }
+}

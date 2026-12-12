@@ -1,0 +1,151 @@
+{
+  "format": 1,
+  "id": "trousers",
+  "version": 1,
+  "name": "Trousers",
+  "tier": "everyday",
+  "fabric": "denim",
+  "resolution": 0.022,
+  "outline": [
+    {
+      "at": [-0.2, -0.34],
+      "name": "waist-left"
+    },
+    {
+      "at": [-0.21, 0.36],
+      "name": "hem-out-left"
+    },
+    {
+      "at": [-0.055, 0.36],
+      "name": "hem-in-left"
+    },
+    {
+      "at": [-0.022, -0.06],
+      "name": "crotch-left"
+    },
+    {
+      "at": [0.022, -0.06],
+      "name": "crotch-right"
+    },
+    {
+      "at": [0.055, 0.36],
+      "name": "hem-in-right"
+    },
+    {
+      "at": [0.21, 0.36],
+      "name": "hem-out-right"
+    },
+    {
+      "at": [0.2, -0.34],
+      "name": "waist-right"
+    }
+  ],
+  "symmetries": ["mirrorX"],
+  "grabRadius": 0.028,
+  "profiles": [
+    {
+      "id": "half-half",
+      "name": "Leg on leg, then half",
+      "steps": [
+        {
+          "label": "Leg on leg",
+          "hint": "Fold the right leg over onto the left leg",
+          "a": [0, 0.6],
+          "b": [0, -0.6]
+        },
+        {
+          "label": "Fold up",
+          "hint": "Bring the hems up to the waistband",
+          "a": [-0.7, 0.01],
+          "b": [0.7, 0.01]
+        }
+      ]
+    }
+  ],
+  "decor": [
+    {
+      "kind": "line",
+      "points": [
+        [-0.2, -0.31],
+        [0.2, -0.31]
+      ],
+      "width": 0.03,
+      "tone": "trim"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [0, -0.34],
+        [0, -0.06]
+      ],
+      "width": 0.005,
+      "tone": "seam"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [-0.13, 0.36],
+        [-0.12, -0.2]
+      ],
+      "width": 0.004,
+      "tone": "seam"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [0.13, 0.36],
+        [0.12, -0.2]
+      ],
+      "width": 0.004,
+      "tone": "seam"
+    },
+    {
+      "kind": "polyline",
+      "points": [
+        [0.09, -0.29],
+        [0.17, -0.29],
+        [0.195, -0.22]
+      ],
+      "width": 0.005,
+      "tone": "seam"
+    },
+    {
+      "kind": "polyline",
+      "points": [
+        [-0.09, -0.29],
+        [-0.17, -0.29],
+        [-0.195, -0.22]
+      ],
+      "width": 0.005,
+      "tone": "seam"
+    },
+    {
+      "kind": "circle",
+      "points": [[0, -0.315]],
+      "width": 0.007,
+      "tone": "accent",
+      "fill": true
+    }
+  ],
+  "colours": [
+    {
+      "id": "indigo",
+      "name": "Indigo",
+      "base": "#7f97bd",
+      "trim": "#d9a441",
+      "accent": "#c9a14a"
+    },
+    {
+      "id": "black",
+      "name": "Washed black",
+      "base": "#5d5f66",
+      "trim": "#a8a39a",
+      "accent": "#c9c3b8"
+    }
+  ],
+  "provenance": {
+    "author": "Fold Slop",
+    "licence": "MIT",
+    "notes": "Procedural flat pattern authored in-repo."
+  }
+}

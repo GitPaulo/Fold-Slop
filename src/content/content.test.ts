@@ -108,6 +108,13 @@ describe.each([...catalog.garments.values()].map((g) => [g.id, g] as const))(
             }
         });
 
+        it('folds into a realistic stack (no more than 6 sheets thick)', () => {
+          for (const t of targets) {
+            expect(t.stackDepth, t.variant).toBeGreaterThanOrEqual(2);
+            expect(t.stackDepth, t.variant).toBeLessThanOrEqual(6);
+          }
+        });
+
         it('every variant scores perfect against itself', () => {
           for (const t of targets) {
             const r = evaluate(full, snapshotOf(place(t)));

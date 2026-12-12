@@ -49,7 +49,8 @@ export function placeTarget(target: FoldTarget, opts: PlaceOptions): Float32Arra
   for (let i = 0; i < n; i++) {
     const x = src[i * 3]! - cx;
     const z = src[i * 3 + 2]! - cz;
-    const layer = opts.insideOut ? target.layerCount - 1 - target.layers[i]! : target.layers[i]!;
+    const local = target.localLayers[i]!;
+    const layer = opts.insideOut ? target.stackDepth - 1 - local : local;
     out[i * 3] = c * x - s * z + tx;
     out[i * 3 + 1] = opts.topY + 0.002 + layer * opts.spacing;
     out[i * 3 + 2] = s * x + c * z + tz;

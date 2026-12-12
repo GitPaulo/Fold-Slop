@@ -1,0 +1,173 @@
+{
+  "format": 1,
+  "id": "t-shirt",
+  "version": 1,
+  "name": "T-shirt",
+  "tier": "everyday",
+  "fabric": "jersey",
+  "resolution": 0.022,
+  "outline": [
+    {
+      "at": [-0.22, 0.32],
+      "name": "hem-left"
+    },
+    {
+      "at": [0.22, 0.32],
+      "name": "hem-right"
+    },
+    {
+      "at": [0.22, -0.14],
+      "name": "armpit-right"
+    },
+    {
+      "at": [0.3, -0.09],
+      "name": "cuff-right"
+    },
+    {
+      "at": [0.36, -0.2],
+      "name": "sleeve-right"
+    },
+    {
+      "at": [0.22, -0.3],
+      "name": "shoulder-right"
+    },
+    {
+      "at": [0.08, -0.33],
+      "name": "neck-right"
+    },
+    {
+      "at": [0.0647, -0.2977]
+    },
+    {
+      "at": [0.0247, -0.2777]
+    },
+    {
+      "at": [-0.0247, -0.2777]
+    },
+    {
+      "at": [-0.0647, -0.2977]
+    },
+    {
+      "at": [-0.08, -0.33],
+      "name": "neck-left"
+    },
+    {
+      "at": [-0.22, -0.3],
+      "name": "shoulder-left"
+    },
+    {
+      "at": [-0.36, -0.2],
+      "name": "sleeve-left"
+    },
+    {
+      "at": [-0.3, -0.09],
+      "name": "cuff-left"
+    },
+    {
+      "at": [-0.22, -0.14],
+      "name": "armpit-left"
+    }
+  ],
+  "symmetries": ["mirrorX"],
+  "grabRadius": 0.028,
+  "profiles": [
+    {
+      "id": "half-half",
+      "name": "Half, then half",
+      "steps": [
+        {
+          "label": "Fold in half",
+          "hint": "Lay the left side over the right so the sleeves match",
+          "a": [0, -0.6],
+          "b": [0, 0.6]
+        },
+        {
+          "label": "Fold up",
+          "hint": "Bring the hem up to the shoulders",
+          "a": [-0.7, 0],
+          "b": [0.7, 0]
+        }
+      ]
+    }
+  ],
+  "decor": [
+    {
+      "kind": "polyline",
+      "points": [
+        [0.08, -0.33],
+        [0.0739, -0.309],
+        [0.0566, -0.2911],
+        [0.0306, -0.2792],
+        [0.0, -0.275],
+        [-0.0306, -0.2792],
+        [-0.0566, -0.2911],
+        [-0.0739, -0.309],
+        [-0.08, -0.33]
+      ],
+      "width": 0.012,
+      "tone": "trim"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [-0.22, 0.3],
+        [0.22, 0.3]
+      ],
+      "width": 0.004,
+      "tone": "seam"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [0.2842, -0.0986],
+        [0.3442, -0.2086]
+      ],
+      "width": 0.004,
+      "tone": "seam"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [-0.3158, -0.0986],
+        [-0.3758, -0.2086]
+      ],
+      "width": 0.004,
+      "tone": "seam"
+    },
+    {
+      "kind": "circle",
+      "points": [[0.0, -0.05]],
+      "width": 0.045,
+      "tone": "accent",
+      "fill": true
+    },
+    {
+      "kind": "circle",
+      "points": [[0.0, -0.05]],
+      "width": 0.045,
+      "tone": "trim",
+      "fill": false
+    }
+  ],
+  "colours": [
+    {
+      "id": "coral",
+      "name": "Coral",
+      "base": "#f2b5a2",
+      "trim": "#c4664c",
+      "accent": "#fff5e8"
+    },
+    {
+      "id": "heather",
+      "name": "Heather",
+      "base": "#c9c9cf",
+      "trim": "#6c6c78",
+      "accent": "#f0c94a"
+    }
+  ],
+  "provenance": {
+    "author": "Fold Slop",
+    "licence": "MIT",
+    "notes": "Procedural flat pattern authored in-repo."
+  }
+}

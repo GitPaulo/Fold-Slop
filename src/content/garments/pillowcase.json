@@ -1,0 +1,96 @@
+{
+  "format": 1,
+  "id": "pillowcase",
+  "version": 1,
+  "name": "Pillowcase",
+  "tier": "advanced",
+  "fabric": "cotton",
+  "resolution": 0.02,
+  "outline": [
+    {
+      "at": [-0.27, -0.18],
+      "name": "top-left"
+    },
+    {
+      "at": [-0.27, 0.18],
+      "name": "bottom-left"
+    },
+    {
+      "at": [0.27, 0.18],
+      "name": "bottom-right"
+    },
+    {
+      "at": [0.27, -0.18],
+      "name": "top-right"
+    }
+  ],
+  "symmetries": ["mirrorX", "mirrorZ"],
+  "grabRadius": 0.026,
+  "profiles": [
+    {
+      "id": "thirds-half",
+      "name": "Thirds, then half",
+      "steps": [
+        {
+          "label": "Right third in",
+          "hint": "Fold the right third over the middle",
+          "a": [0.09, 0.6],
+          "b": [0.09, -0.6]
+        },
+        {
+          "label": "Left third over",
+          "hint": "Fold the left third over on top",
+          "a": [-0.09, -0.6],
+          "b": [-0.09, 0.6]
+        },
+        {
+          "label": "Fold in half",
+          "hint": "Bring the near edge up to the far edge",
+          "a": [-0.7, 0],
+          "b": [0.7, 0]
+        }
+      ]
+    }
+  ],
+  "decor": [
+    {
+      "kind": "rect",
+      "points": [
+        [-0.235, -0.145],
+        [0.235, 0.145]
+      ],
+      "width": 0.004,
+      "tone": "seam"
+    },
+    {
+      "kind": "line",
+      "points": [
+        [0.2, -0.18],
+        [0.2, 0.18]
+      ],
+      "width": 0.02,
+      "tone": "trim"
+    }
+  ],
+  "colours": [
+    {
+      "id": "linen",
+      "name": "Linen",
+      "base": "#efe8dc",
+      "trim": "#b4a58c",
+      "accent": "#8fb3a1"
+    },
+    {
+      "id": "blush",
+      "name": "Blush",
+      "base": "#f3d6d9",
+      "trim": "#b56a78",
+      "accent": "#f4f1ea"
+    }
+  ],
+  "provenance": {
+    "author": "Fold Slop",
+    "licence": "MIT",
+    "notes": "Procedural flat pattern authored in-repo."
+  }
+}

@@ -49,7 +49,7 @@ export class GuideView {
     const pos = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       pos[i * 3] = target.positions[i * 3]! - cx + TABLE.zone.x;
-      pos[i * 3 + 1] = TABLE.topY + 0.0008 + target.layers[i]! * 0.0001;
+      pos[i * 3 + 1] = TABLE.topY + 0.0008 + target.localLayers[i]! * 0.0001;
       pos[i * 3 + 2] = target.positions[i * 3 + 2]! - cz + TABLE.zone.z;
     }
     const geom = new THREE.BufferGeometry();

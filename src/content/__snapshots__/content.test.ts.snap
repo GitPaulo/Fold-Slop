@@ -1,5 +1,25 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`garment bath-towel > has a stable geometry fingerprint 1`] = `"644v-1192t-33e5695f"`;
+
 exports[`garment hand-towel > has a stable geometry fingerprint 1`] = `"456v-830t-e31dac71"`;
 
 exports[`garment handkerchief > has a stable geometry fingerprint 1`] = `"385v-696t-b2a6c933"`;
+
+exports[`garment hoodie > has a stable geometry fingerprint 1`] = `"711v-1278t-48d7651a"`;
+
+exports[`garment long-sleeve > has a stable geometry fingerprint 1`] = `"787v-1423t-994f3f1f"`;
+
+exports[`garment pillowcase > has a stable geometry fingerprint 1`] = `"574v-1056t-50ffb455"`;
+
+exports[`garment polo > has a stable geometry fingerprint 1`] = `"782v-1442t-01f16939"`;
+
+exports[`garment shorts > has a stable geometry fingerprint 1`] = `"569v-1036t-eaefab09"`;
+
+exports[`garment skirt > has a stable geometry fingerprint 1`] = `"674v-1250t-944f7cf0"`;
+
+exports[`garment sweater > has a stable geometry fingerprint 1`] = `"719v-1295t-06e41f14"`;
+
+exports[`garment t-shirt > has a stable geometry fingerprint 1`] = `"777v-1430t-9d037e6f"`;
+
+exports[`garment trousers > has a stable geometry fingerprint 1`] = `"651v-1164t-eba22caa"`;

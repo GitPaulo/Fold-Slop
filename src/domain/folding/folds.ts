@@ -37,6 +37,13 @@ export interface FoldTarget {
   readonly creaseMask: Uint8Array;
   /** Highest layer index + 1. */
   readonly layerCount: number;
+  /**
+   * Layer rank among the sheets actually stacked at each vertex's spot (0 = on the table).
+   * Global `layers` give a consistent order; these give realistic heights.
+   */
+  readonly localLayers: Int32Array;
+  /** Thickest local stack, in layers (robust maximum of localLayers + 1). */
+  readonly stackDepth: number;
   /** Same variant after only the first k steps (k = 1..steps-1), for diagnosing partial folds. */
   readonly partials: readonly FoldTarget[];
 }
@@ -201,16 +208,17 @@ export function applyFolds(
   }
 
   let layerCount = 0;
-  for (let i = 0; i < n; i++) {
-    layerCount = Math.max(layerCount, layers[i]! + 1);
-    pos[i * 3 + 1] = (layers[i]! + 0.5) * thickness;
-  }
+  for (let i = 0; i < n; i++) layerCount = Math.max(layerCount, layers[i]! + 1);
+  const { localLayers, stackDepth } = compactLayers(pos, layers, pairRadius);
+  for (let i = 0; i < n; i++) pos[i * 3 + 1] = (localLayers[i]! + 0.5) * thickness;
   return {
     profileId: profile.id,
     profileName: profile.name,
     variant,
     positions: pos,
     layers,
+    localLayers,
+    stackDepth,
     steps: compiled,
     creaseMask,
     layerCount,
@@ -240,4 +248,44 @@ export function compileProfile(
     if (!dup) out.push(t);
   }
   return out;
+}
+
+/**
+ * Compact global layer indices to local ranks: a vertex's local layer is the number of distinct
+ * lower layers present within `r` of it horizontally. A shop-folded shirt is 4–6 sheets thick
+ * even though repeated flips number its layers up to 2^steps.
+ */
+export function compactLayers(
+  pos: Float32Array,
+  layers: Int32Array,
+  r: number,
+): { localLayers: Int32Array; stackDepth: number } {
+  const n = layers.length;
+  const grid = new Map<string, number[]>();
+  const key = (cx: number, cz: number) => `${cx},${cz}`;
+  for (let i = 0; i < n; i++) {
+    const k = key(Math.floor(pos[i * 3]! / r), Math.floor(pos[i * 3 + 2]! / r));
+    const list = grid.get(k);
+    if (list) list.push(i);
+    else grid.set(k, [i]);
+  }
+  const localLayers = new Int32Array(n);
+  const below = new Set<number>();
+  for (let i = 0; i < n; i++) {
+    below.clear();
+    const x = pos[i * 3]!;
+    const z = pos[i * 3 + 2]!;
+    const cx = Math.floor(x / r);
+    const cz = Math.floor(z / r);
+    for (let ox = -1; ox <= 1; ox++)
+      for (let oz = -1; oz <= 1; oz++)
+        for (const j of grid.get(key(cx + ox, cz + oz)) ?? []) {
+          if (layers[j]! >= layers[i]!) continue;
+          if (Math.hypot(pos[j * 3]! - x, pos[j * 3 + 2]! - z) <= r) below.add(layers[j]!);
+        }
+    localLayers[i] = below.size;
+  }
+  const sorted = Int32Array.from(localLayers).sort();
+  const stackDepth = (sorted[Math.min(n - 1, Math.floor(n * 0.995))] ?? 0) + 1;
+  return { localLayers, stackDepth };
 }

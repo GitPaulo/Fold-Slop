@@ -75,6 +75,7 @@ export async function createGame(container: HTMLElement): Promise<Game> {
   const unsub = session.subscribe(apply);
   apply();
   stage.start();
+  const stopLagWatch = watchSimulationSpeed(runtime, session);
 
   const game: Game = {
     stage,
@@ -89,6 +90,7 @@ export async function createGame(container: HTMLElement): Promise<Game> {
       stage.setOrbit(!stage.orbiting);
     },
     dispose() {
+      stopLagWatch();
       unsub();
       session.dispose();
       input.dispose();
@@ -99,4 +101,34 @@ export async function createGame(container: HTMLElement): Promise<Game> {
   };
 
   return game;
+}
+
+export const SLOW_GPU_NOTICE =
+  'Your graphics card is busy, so the cloth is moving in slow motion. Closing other games or ' +
+  '3D apps helps. Scoring waits for the cloth, so your result is not affected.';
+
+/**
+ * Warn once per level when the solver keeps running well below real time (busy or weak GPU).
+ * Sampled once a second while folding; 3 slow samples in a row trigger the notice.
+ */
+function watchSimulationSpeed(runtime: NedoClothRuntime, session: GameSession): () => void {
+  let lastSim = runtime.simTime;
+  let lastWall = performance.now();
+  let slow = 0;
+  let warnedFor: string | null = null;
+  const id = setInterval(() => {
+    const v = session.getView();
+    const sim = runtime.simTime;
+    const wall = performance.now();
+    const ratio = (sim - lastSim) / Math.max(1e-3, (wall - lastWall) / 1000);
+    lastSim = sim;
+    lastWall = wall;
+    const active = (v.phase === 'ready' || v.phase === 'playing') && !document.hidden;
+    slow = active && ratio < 0.6 ? slow + 1 : 0;
+    if (slow >= 3 && warnedFor !== v.levelId) {
+      warnedFor = v.levelId;
+      session.notify(SLOW_GPU_NOTICE);
+    }
+  }, 1000);
+  return () => clearInterval(id);
 }

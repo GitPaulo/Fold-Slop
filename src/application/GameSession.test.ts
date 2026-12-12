@@ -20,6 +20,19 @@ const catalog = ContentCatalog.load();
 
 class FakeRuntime implements ClothRuntime {
   generation = 0;
+  /** Simulated seconds per wall-clock second (1 = real time, < 1 = busy GPU, 0 = stalled). */
+  simRate = 1;
+  private simAt = 0;
+  private wallAt = 0;
+  constructor(private readonly clock: Clock) {
+    this.wallAt = clock.now();
+  }
+  get simTime() {
+    const now = this.clock.now();
+    this.simAt += ((now - this.wallAt) / 1000) * this.simRate;
+    this.wallAt = now;
+    return this.simAt;
+  }
   bundle: LevelBundle | null = null;
   handles = new Set<HandleId>();
   motion: Partial<MotionStats> = { p95: 0.001, mean: 0.0005, max: 0.01 };
@@ -111,9 +124,9 @@ class TestClock implements Clock {
 }
 
 function setup() {
-  const runtime = new FakeRuntime();
-  const store = new MemoryStore();
   const clock = new TestClock();
+  const runtime = new FakeRuntime(clock);
+  const store = new MemoryStore();
   const audio = { play: vi.fn() };
   const session = new GameSession({ runtime, content: catalog, store, clock, audio });
   return { runtime, store, clock, audio, session };
@@ -191,6 +204,37 @@ describe('GameSession state machine', () => {
     const waited = clock.now() - t0;
     expect(waited).toBeGreaterThanOrEqual(10 * SETTLE.pollMs + SETTLE.quietMs);
     expect(waited).toBeLessThan(SETTLE.timeoutMs);
+  });
+
+  it('times settling in simulated time, so a busy GPU is not penalised', async () => {
+    const { session, runtime, clock } = setup();
+    await session.start('first-fold', 'challenge');
+    session.dispatch({ type: 'grab', id: 'hand', vertex: 0, target: T });
+    // The solver runs at a fifth of real time; the cloth moves for 70 polls (8.4 s wall-clock,
+    // under 2 s simulated), then rests.
+    runtime.simRate = 0.2;
+    runtime.motionScript = (i) =>
+      i < 70 ? { p95: 0.2, mean: 0.05 } : { p95: 0.001, mean: 0.0005 };
+    const t0 = clock.now();
+    session.dispatch({ type: 'submit' });
+    await settled(session);
+    expect(session.getView().result?.valid).toBe(true);
+    // Waited past the old 8 s wall-clock limit, then for 0.5 s of simulated quiet.
+    expect(clock.now() - t0).toBeGreaterThanOrEqual(70 * SETTLE.pollMs + SETTLE.quietMs / 0.2);
+  });
+
+  it('gives up after the wall-clock cap if the solver stalls', async () => {
+    const { session, runtime, clock } = setup();
+    await session.start('first-fold', 'challenge');
+    session.dispatch({ type: 'grab', id: 'hand', vertex: 0, target: T });
+    runtime.simRate = 0;
+    runtime.motion = { p95: 0.2, mean: 0.05 };
+    const t0 = clock.now();
+    session.dispatch({ type: 'submit' });
+    await settled(session);
+    expect(session.getView().result?.reasons).toEqual(['unsettled']);
+    expect(clock.now() - t0).toBeGreaterThanOrEqual(SETTLE.hardTimeoutMs);
+    expect(clock.now() - t0).toBeLessThan(SETTLE.hardTimeoutMs + 2 * SETTLE.pollMs);
   });
 
   it('flags an attempt that never settles instead of scoring it', async () => {

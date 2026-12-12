@@ -9,6 +9,8 @@ import type { Game } from './createGame';
 
 const frame = () => new Promise<number>((r) => requestAnimationFrame(r));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Wall-clock cap for any single simulated-time wait (solver stalled or tab hidden). */
+const SIM_WAIT_CAP_MS = 20000;
 
 export interface AutoFoldOptions {
   /** Max tidy moves per step (corner corrections). */
@@ -36,6 +38,16 @@ export function installDebugApi(game: Game) {
     return session.getView();
   }
 
+  /**
+   * Wait for `seconds` of *simulated* time. Scripted play is paced in sim time so it behaves the
+   * same whether the GPU keeps up with real time or runs the cloth in slow motion.
+   */
+  async function simSleep(seconds: number) {
+    const target = runtime.simTime + seconds;
+    const t0 = performance.now();
+    while (runtime.simTime < target && performance.now() - t0 < SIM_WAIT_CAP_MS) await frame();
+  }
+
   /** Wait for a fresh readback so the CPU proxy reflects the latest cloth state. */
   async function freshPositions(): Promise<Float32Array> {
     for (let i = 0; i < 3; i++) await frame();
@@ -59,7 +71,7 @@ export function installDebugApi(game: Game) {
       throw new Error(`grab rejected in phase ${session.getView().phase}`);
     for (const p of path) {
       session.dispatch({ type: 'move', id: 'hand', target: [p[0], p[1], p[2]] });
-      await sleep(waypointMs);
+      await simSleep(waypointMs / 1000);
     }
     // Let the speed-limited hand arrive, then let the cloth drape before letting go.
     const end = path[path.length - 1]!;
@@ -67,12 +79,12 @@ export function installDebugApi(game: Game) {
     for (;;) {
       const h = runtime.handlePosition('hand');
       if (!h || Math.hypot(h.x - end[0], h.y - end[1], h.z - end[2]) < 0.002) break;
-      if (performance.now() - t0 > 3000) break;
+      if (performance.now() - t0 > SIM_WAIT_CAP_MS) break;
       await frame();
     }
-    await sleep(350);
+    await simSleep(0.35);
     session.dispatch({ type: 'release', id: 'hand' });
-    await sleep(250);
+    await simSleep(0.25);
   }
 
   async function autoFold(opts: AutoFoldOptions = {}) {
@@ -106,7 +118,7 @@ export function installDebugApi(game: Game) {
     async start(levelId: string, mode: PlayMode = 'challenge') {
       if (!(await session.start(levelId, mode))) throw new Error(`could not start ${levelId}`);
       // Let the cloth come to rest on the table after spawning.
-      await sleep(600);
+      await simSleep(0.6);
       return session.getView();
     },
     autoFold,
@@ -118,7 +130,11 @@ export function installDebugApi(game: Game) {
       const v = await waitPhase(['scored', 'error']);
       return v.result;
     },
-    reset: () => session.dispatch({ type: 'reset' }),
+    async reset() {
+      const ok = session.dispatch({ type: 'reset' });
+      await simSleep(0.6);
+      return ok;
+    },
     async intersections() {
       const bundle = session.currentBundle();
       if (!bundle) return -1;

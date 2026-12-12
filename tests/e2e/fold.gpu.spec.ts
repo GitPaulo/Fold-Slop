@@ -36,8 +36,7 @@ async function attempt(
     const api = (window as unknown as { __foldslop: FoldslopApi }).__foldslop;
     if (first) await api.start(first.level, first.mode);
     else {
-      api.reset();
-      await new Promise((r) => setTimeout(r, 600));
+      await api.reset();
     }
     await api.autoFold();
     const r = await api.submit();
@@ -54,7 +53,7 @@ async function attempt(
   // Shape of the debug API used above (kept local: tests must not import app code).
   interface FoldslopApi {
     start(level: string, mode: string): Promise<unknown>;
-    reset(): boolean;
+    reset(): Promise<boolean>;
     autoFold(): Promise<unknown>;
     submit(): Promise<{ quality: number; medal: string; valid: boolean; reasons: string[] }>;
     intersections(): Promise<number>;

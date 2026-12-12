@@ -77,11 +77,16 @@ export interface SessionDeps {
   readonly evaluate?: typeof defaultEvaluate;
 }
 
-/** Settle detection (wall-clock): p95/mean speed below threshold for QUIET_MS, else timeout. */
+/**
+ * Settle detection: p95/mean speed below threshold for `quietMs`, else give up after `timeoutMs`.
+ * Both are *simulated* milliseconds, so a busy GPU (slow-motion cloth) is not mistaken for cloth
+ * that will not settle. `hardTimeoutMs` (wall clock) bounds the wait if the solver stalls.
+ */
 export const SETTLE = {
   pollMs: 120,
   quietMs: 500,
   timeoutMs: 8000,
+  hardTimeoutMs: 40000,
   p95: 0.012,
   mean: 0.004,
 } as const;
@@ -234,6 +239,11 @@ export class GameSession {
     this.set({ tutorialStep: i + 1 < steps.length ? i + 1 : null });
   }
 
+  /** Show a non-blocking message to the player (e.g. performance warnings). */
+  notify(message: string): void {
+    if (this.view.notice !== message) this.set({ notice: message });
+  }
+
   dismissNotice(): void {
     if (this.view.notice) this.set({ notice: null });
   }
@@ -376,7 +386,8 @@ export class GameSession {
     const { clock, runtime } = this.deps;
     const bundle = this.bundle!;
     const gen = runtime.generation;
-    const t0 = clock.now();
+    const wall0 = clock.now();
+    const sim0 = runtime.simTime;
     let quietSince: number | null = null;
     try {
       for (;;) {
@@ -384,12 +395,13 @@ export class GameSession {
         if (attempt !== this.attempt) return;
         const m = await runtime.readMotion();
         if (attempt !== this.attempt || m.generation !== gen) return;
-        const now = clock.now();
+        const simMs = (runtime.simTime - sim0) * 1000;
         const quiet = m.p95 < SETTLE.p95 && m.mean < SETTLE.mean;
-        quietSince = quiet ? (quietSince ?? now) : null;
-        this.set({ settleElapsedMs: now - t0 });
-        if (quietSince !== null && now - quietSince >= SETTLE.quietMs) break;
-        if (now - t0 >= SETTLE.timeoutMs) break;
+        quietSince = quiet ? (quietSince ?? simMs) : null;
+        this.set({ settleElapsedMs: simMs });
+        if (quietSince !== null && simMs - quietSince >= SETTLE.quietMs) break;
+        if (simMs >= SETTLE.timeoutMs) break;
+        if (clock.now() - wall0 >= SETTLE.hardTimeoutMs) break;
       }
       const snapshot = await runtime.readSnapshot();
       if (attempt !== this.attempt || snapshot.generation !== gen) return;

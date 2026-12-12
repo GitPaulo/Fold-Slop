@@ -28,6 +28,11 @@ export type RuntimeFault =
 export interface ClothRuntime {
   /** Incremented whenever the cloth is (re)spawned or restored; snapshots carry it. */
   readonly generation: number;
+  /**
+   * Simulated seconds advanced so far (monotonic). Under GPU load the solver runs slower than
+   * real time, so anything about cloth motion (settling, dwell) is timed with this.
+   */
+  readonly simTime: number;
   load(bundle: LevelBundle, spawn: SpawnTransform): Promise<void>;
   /** Respawn at the spawn pose; releases every handle. */
   reset(): void;

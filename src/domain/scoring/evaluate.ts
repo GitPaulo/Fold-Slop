@@ -60,7 +60,10 @@ export const TOLERANCES = {
   alignTolFrac: 0.12,
   pairSlack: 0.03,
   pairMinDy: 0.0005,
-  stepPass: 0.75,
+  /** Fraction of stacked pairs in place for a step to count as folded. */
+  stepPass: 0.5,
+  /** Fraction of stacked pairs upside down for a step to count as reversed. */
+  stepReversed: 0.3,
   offTableFrac: 0.01,
   penetrationDepth: 0.006,
   penetrationFrac: 0.01,
@@ -157,20 +160,22 @@ function foldScores(
       continue;
     }
     let correct = 0;
-    let close = 0;
+    let inverted = 0;
     for (let k = 0; k < m; k++) {
       const u = step.upper[k]!;
       const l = step.lower[k]!;
       const d = Math.hypot(q[u * 3]! - q[l * 3]!, q[u * 3 + 2]! - q[l * 3 + 2]!);
       if (d > pairReach || !nearTarget(u) || !nearTarget(l)) continue;
-      close++;
-      if (q[u * 3 + 1]! - q[l * 3 + 1]! > TOLERANCES.pairMinDy) correct++;
+      // Stacked pairs that touch (|dy| tiny, common next to the crease) count as folded; only a
+      // clearly lower "upper" vertex means the layer is on the wrong side.
+      if (q[u * 3 + 1]! - q[l * 3 + 1]! < -TOLERANCES.pairMinDy) inverted++;
+      else correct++;
     }
     const score = correct / m;
     let status: StepScore['status'] = 'done';
-    if (score < TOLERANCES.stepPass) {
-      // In place but upside down → wrong side; otherwise not folded.
-      status = close / m >= TOLERANCES.stepPass ? 'reversed' : 'incomplete';
+    if (inverted / m >= TOLERANCES.stepReversed) status = 'reversed';
+    else if (score < TOLERANCES.stepPass) status = 'incomplete';
+    if (status !== 'done') {
       const reason: ReasonCode = status === 'reversed' ? 'wrong_layer_order' : 'missing_fold';
       if (!reasons.includes(reason)) reasons.push(reason);
     }

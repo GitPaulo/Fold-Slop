@@ -6,6 +6,8 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   base: './',
   plugins: [react()],
+  // poly2tri (CommonJS) reads the Node `global` object.
+  define: { global: 'globalThis' },
   build: {
     target: 'es2022',
     sourcemap: true,

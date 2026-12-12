@@ -1,6 +1,6 @@
 # AI disclosure and credits
 
-I directed Fold Slop and wrote no code. AI generated all [original game code](../src/).
+I directed Fold Slop and wrote no code. AI generated all [game code](../src/).
 
 ## Assets
 

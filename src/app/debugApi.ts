@@ -135,11 +135,25 @@ export function installDebugApi(game: Game) {
       await simSleep(0.6);
       return ok;
     },
-    async intersections() {
+    /**
+     * Self-intersecting triangle pairs. `outsideCrease` ignores triangles touching the fold
+     * crease band of the first target, where contact is deliberately off for vertices that start
+     * close together (restExclusionRadius), so tightly bent neighbours may interpenetrate.
+     */
+    async intersections(opts: { outsideCrease?: boolean } = {}) {
       const bundle = session.currentBundle();
       if (!bundle) return -1;
       const snap = await runtime.readSnapshot();
-      return countTriangleIntersections(snap.positions, bundle.geometry.triangles);
+      let tris = bundle.geometry.triangles;
+      if (opts.outsideCrease) {
+        const crease = bundle.targets[0]!.creaseMask;
+        const keep: number[] = [];
+        for (let t = 0; t < tris.length; t += 3)
+          if (!crease[tris[t]!] && !crease[tris[t + 1]!] && !crease[tris[t + 2]!])
+            keep.push(tris[t]!, tris[t + 1]!, tris[t + 2]!);
+        tris = new Uint32Array(keep);
+      }
+      return countTriangleIntersections(snap.positions, tris);
     },
     async hasNaN() {
       const snap = await runtime.readSnapshot();

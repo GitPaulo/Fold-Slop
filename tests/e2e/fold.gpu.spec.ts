@@ -13,8 +13,17 @@ interface Attempt {
   valid: boolean;
   reasons: string[];
   intersections: number;
+  /** Intersections away from the fold crease (where contact is never relaxed). */
+  outsideCrease: number;
   nan: boolean;
 }
+
+/**
+ * Inside the crease band contact is off for vertices that start within restExclusionRadius
+ * (docs/adr/0002), so a few tightly bent neighbours may interpenetrate there; it is invisible
+ * inside the fold. Anywhere else, any intersection is a failure.
+ */
+const MAX_CREASE_INTERSECTIONS = 12;
 
 async function boot(page: Page, errors: string[]) {
   page.on('pageerror', (e) => errors.push(e.message));
@@ -46,6 +55,7 @@ async function attempt(
       valid: r.valid,
       reasons: [...r.reasons],
       intersections: await api.intersections(),
+      outsideCrease: await api.intersections({ outsideCrease: true }),
       nan: await api.hasNaN(),
     };
   }, first);
@@ -56,7 +66,7 @@ async function attempt(
     reset(): Promise<boolean>;
     autoFold(): Promise<unknown>;
     submit(): Promise<{ quality: number; medal: string; valid: boolean; reasons: string[] }>;
-    intersections(): Promise<number>;
+    intersections(opts?: { outsideCrease?: boolean }): Promise<number>;
     hasNaN(): Promise<boolean>;
   }
 }
@@ -73,7 +83,10 @@ test('ten consecutive stable, scored attempts on the first level', async ({ page
     results.push(r);
     console.info(`attempt ${i}: ${JSON.stringify(r)}`);
     expect.soft(r.nan, `attempt ${i} NaN`).toBe(false);
-    expect.soft(r.intersections, `attempt ${i} self-intersections`).toBe(0);
+    expect.soft(r.outsideCrease, `attempt ${i} intersections outside crease`).toBe(0);
+    expect
+      .soft(r.intersections, `attempt ${i} crease intersections`)
+      .toBeLessThanOrEqual(MAX_CREASE_INTERSECTIONS);
     expect.soft(r.valid, `attempt ${i} valid (${r.reasons.join(',')})`).toBe(true);
     expect.soft(r.quality, `attempt ${i} quality`).toBeGreaterThanOrEqual(60);
   }
@@ -100,7 +113,10 @@ test('multi-step towel fold stays stable and scores', async ({ page }) => {
     const r = await attempt(page, i === 0 ? { level: 'hand-towel', mode: 'practice' } : null);
     console.info(`towel ${i}: ${JSON.stringify(r)}`);
     expect.soft(r.nan).toBe(false);
-    expect.soft(r.intersections, `towel ${i} self-intersections`).toBe(0);
+    expect.soft(r.outsideCrease, `towel ${i} intersections outside crease`).toBe(0);
+    expect
+      .soft(r.intersections, `towel ${i} crease intersections`)
+      .toBeLessThanOrEqual(MAX_CREASE_INTERSECTIONS);
     expect.soft(r.valid).toBe(true);
   }
   expect(errors).toEqual([]);

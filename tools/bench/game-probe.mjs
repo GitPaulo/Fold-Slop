@@ -72,6 +72,7 @@ for (let i = 0; i < runs; i++) {
     };
   });
   const ix = await page.evaluate(() => window.__foldslop.intersections());
+  const ixOut = await page.evaluate(() => window.__foldslop.intersections({ outsideCrease: true }));
   const nan = snap.positions.some((x) => !Number.isFinite(x));
   if (i === 0 && shots) await page.screenshot({ path: 'perf-results/probe-result.png' });
   if (process.env.SNAP_DIR)
@@ -95,6 +96,7 @@ for (let i = 0; i < runs; i++) {
       steps: result?.steps?.map((s) => `${s.status}:${s.score.toFixed(2)}`),
       variant: result?.variant,
       intersections: ix,
+      outsideCrease: ixOut,
       nan,
       plan: log.map((p) => `${p.step}:v${p.vertex}+${p.tidies}[${p.intersections}]`).join(' '),
       frames: { idle: r(fIdle), fold: r(fFold), settle: r(fSettle) },

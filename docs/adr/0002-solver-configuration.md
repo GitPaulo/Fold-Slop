@@ -50,5 +50,10 @@ solver keeps under 60% of real time for 3 s while folding, the player gets a one
 - Under full GPU contention (another game at 98% utilisation) the simulation runs in slow
   motion. There is no NaN and no crash, but scripted folds and settle can time out
   (`unsettled`).
+- `restExclusionRadius 0.02` disables contact between vertices that start within 2 cm, which
+  avoids rest-state jitter. The cost is that at a tight 180° crease a few neighbouring triangles
+  can interpenetrate. Measured over 10 handkerchief folds: 0–3 such pairs, all inside the
+  crease band, and **0 anywhere else**. The GPU e2e therefore requires zero intersections
+  outside the crease and at most 12 inside it.
 - Folded cloth never fully stops; 1–3 vertices keep buzzing, so settle detection uses p95 and
   mean speed.

@@ -40,6 +40,8 @@ const HANDLE_SPEED_LOW = 0.45;
 /** Below this height above the table the hand drags cloth across other layers. */
 const LOW_HANDLE_Y = 0.035;
 const PIN_HEIGHT = 0.003;
+/** Pins hold the cloth where it lies, up to this high above the table (a folded stack). */
+const PIN_MAX_HEIGHT = 0.03;
 
 interface Handle {
   grab: GrabHandle;
@@ -62,6 +64,10 @@ function worldOptions(device: GPUDevice, q: SolverQuality): WorldOptions {
       queryRadius: 0.016,
       restExclusionRadius: 0.02,
     },
+    // Cloth left alone goes to sleep (frozen) instead of buzzing where layers rest on layers.
+    // The solver wakes it on grab, release and reset; `frame` wakes it while a hand moves.
+    // Simulated time keeps counting while asleep, so settling and the slow-GPU check still work.
+    sleeping: { enabled: true, speedThreshold: 0.02, quietTime: 0.6 },
     preloadPipelines: ['cloth', 'selfContact', 'skinning'],
   };
 }
@@ -147,7 +153,9 @@ export class NedoClothRuntime implements ClothRuntime {
       type: 'box',
       center: [(TABLE.minX + TABLE.maxX) / 2, TABLE.topY - 0.02, (TABLE.minZ + TABLE.maxZ) / 2],
       halfExtents: [w / 2, 0.02, d / 2],
-      friction: 0.6,
+      // Cloth–table friction is min(fabric, table): this caps every fabric. 0.6 left cloth
+      // stretching under the hand instead of sliding; layers keep their own clothFriction.
+      friction: 0.35,
       label: 'table',
     });
     world.addCollider({
@@ -304,7 +312,10 @@ export class NedoClothRuntime implements ClothRuntime {
     });
     const reach = clampToReach(target[0], target[1], target[2]);
     const desired = reach ? new THREE.Vector3(...reach) : at.clone();
-    if (isPin) desired.y = TABLE.topY + PIN_HEIGHT;
+    // Hold the cloth where it lies. Pulling a pinned upper layer down to the table drags it
+    // into the layers below, and the pin and the contact barrier then fight (the cloth shakes).
+    if (isPin)
+      desired.y = THREE.MathUtils.clamp(at.y, TABLE.topY + PIN_HEIGHT, TABLE.topY + PIN_MAX_HEIGHT);
     this.handles.set(id, { grab, vertex, current: at, desired });
   }
 
@@ -334,11 +345,29 @@ export class NedoClothRuntime implements ClothRuntime {
     return [...this.handles.keys()];
   }
 
+  /**
+   * Height of the cloth's top surface within `radius` of (x, z), ignoring cloth carried higher
+   * than `below` (so a marker sits on the stack, not on a layer passing over it). Null if bare.
+   */
+  surfaceTop(x: number, z: number, radius: number, below = 0.04): number | null {
+    const p = this.proxyPositions;
+    const r2 = radius * radius;
+    let top: number | null = null;
+    for (let i = 0; i < p.length; i += 3) {
+      const dx = p[i]! - x;
+      const dz = p[i + 2]! - z;
+      const y = p[i + 1]!;
+      if (dx * dx + dz * dz <= r2 && y - TABLE.topY < below && (top === null || y > top)) top = y;
+    }
+    return top;
+  }
+
   private frame(dt: number) {
     if (!this.world || !this.sync || !this.body) return;
     // Expected simulated time this frame (bounded by maxSubsteps).
     const cap = this.world.fixedDt * (this.worldQuality === 'performance' ? 3 : 4);
     const simDt = Math.min(dt, cap);
+    let moved = false;
     for (const h of this.handles.values()) {
       const d = h.current.distanceTo(h.desired);
       if (d > 1e-6) {
@@ -347,8 +376,11 @@ export class NedoClothRuntime implements ClothRuntime {
         const step = (low ? HANDLE_SPEED_LOW : HANDLE_SPEED) * simDt;
         h.current.lerp(h.desired, Math.min(1, step / d));
         h.grab.setTarget([h.current.x, h.current.y, h.current.z]);
+        moved = true;
       }
     }
+    // Moving a grab's target doesn't wake sleeping cloth by itself (grab and release do).
+    if (moved && this.body.isSleeping) this.body.wake();
     const substeps = this.sync.advanceAndSync(dt);
     this.simTime += substeps * this.world.fixedDt;
     if (this.stream) {

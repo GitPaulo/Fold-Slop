@@ -1,0 +1,12 @@
+/* Shared look for every Mantine modal (Settings, How to play): a care-label header with a thick
+   ink band on top and the display-font title, and matching body padding. */
+.header {
+  border-top: 8px solid var(--fs-ink);
+  padding: 18px 24px 14px;
+}
+.title {
+  font: 800 28px/1 var(--fs-font-display);
+}
+.body {
+  padding: 4px 24px 20px;
+}

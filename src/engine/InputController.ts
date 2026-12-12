@@ -20,6 +20,8 @@ import type { Stage } from './Stage';
 export const LIFT = { min: 0.01, max: 0.32, default: 0.07, wheelStep: 0.012, keyRate: 0.18 };
 const RETICLE_SPEED = 0.35;
 const PIN_IDS: readonly HandleId[] = ['pin-0', 'pin-1'];
+/** Pin marker size (m): needle length above the cloth and head radius. */
+const PIN = { length: 0.022, head: 0.0055 } as const;
 
 export interface HandView {
   readonly holding: boolean;
@@ -61,7 +63,9 @@ export class InputController {
   private readonly reticleMesh: THREE.Mesh;
   private readonly liftLine: THREE.Line;
   private readonly shadow: THREE.Mesh;
-  private readonly pinMarkers: THREE.Mesh[] = [];
+  private readonly pinMarkers: THREE.Group[] = [];
+  /** Shared pin geometry and materials, disposed once. */
+  private readonly pinParts: { dispose(): void }[] = [];
 
   constructor(private readonly deps: InputDeps) {
     const { stage } = deps;
@@ -107,15 +111,7 @@ export class InputController {
     );
     this.shadow.rotation.x = -Math.PI / 2;
     this.shadow.visible = false;
-    for (let i = 0; i < PIN_IDS.length; i++) {
-      const m = new THREE.Mesh(
-        new THREE.SphereGeometry(0.008, 16, 12),
-        new THREE.MeshStandardMaterial({ color: MARK.pin, roughness: 0.4 }),
-      );
-      m.castShadow = true;
-      m.visible = false;
-      this.pinMarkers.push(m);
-    }
+    for (let i = 0; i < PIN_IDS.length; i++) this.pinMarkers.push(this.makePin());
     stage.scene.add(
       this.hoverRing,
       this.reticleMesh,
@@ -142,6 +138,68 @@ export class InputController {
       if (document.hidden) this.panicRelease();
     });
     this.offFrame = stage.onFrame((dt) => this.frame(dt));
+  }
+
+  /**
+   * A sewing pin stuck into the top of the cloth: a round head on a short steel needle, leaning
+   * slightly. A faint copy drawn without depth testing keeps it readable under a layer laid
+   * over it, and a ring marks the exact spot held.
+   */
+  private makePin(): THREE.Group {
+    if (this.pinParts.length === 0) {
+      const needle = new THREE.CylinderGeometry(0.0006, 0.0003, PIN.length, 8).translate(
+        0,
+        PIN.length / 2,
+        0,
+      );
+      const head = new THREE.SphereGeometry(PIN.head, 20, 14).translate(0, PIN.length, 0);
+      const ring = new THREE.RingGeometry(0.006, 0.0085, 24).rotateX(-Math.PI / 2);
+      const steel = new THREE.MeshStandardMaterial({
+        color: 0xc3c8cf,
+        metalness: 0.8,
+        roughness: 0.3,
+      });
+      const bead = new THREE.MeshStandardMaterial({ color: MARK.pin, roughness: 0.35 });
+      const ghost = new THREE.MeshBasicMaterial({
+        color: MARK.pin,
+        transparent: true,
+        opacity: 0.4,
+        depthTest: false,
+        depthWrite: false,
+      });
+      const spot = new THREE.MeshBasicMaterial({
+        color: MARK.ink,
+        transparent: true,
+        opacity: 0.75,
+        depthTest: false,
+        depthWrite: false,
+      });
+      this.pinParts.push(needle, head, ring, steel, bead, ghost, spot);
+    }
+    const [needle, head, ring, steel, bead, ghost, spot] = this.pinParts as [
+      THREE.BufferGeometry,
+      THREE.BufferGeometry,
+      THREE.BufferGeometry,
+      THREE.Material,
+      THREE.Material,
+      THREE.Material,
+      THREE.Material,
+    ];
+    const pin = new THREE.Group();
+    const lean = new THREE.Group();
+    lean.rotation.set(-0.25, 0, -0.3); // toward the camera and to the right, like a real pin
+    const solidNeedle = new THREE.Mesh(needle, steel);
+    const solidHead = new THREE.Mesh(head, bead);
+    solidHead.castShadow = solidNeedle.castShadow = true;
+    const ghostHead = new THREE.Mesh(head, ghost);
+    const ghostNeedle = new THREE.Mesh(needle, ghost);
+    ghostHead.renderOrder = ghostNeedle.renderOrder = 11;
+    lean.add(solidNeedle, solidHead, ghostNeedle, ghostHead);
+    const mark = new THREE.Mesh(ring, spot);
+    mark.renderOrder = 10;
+    pin.add(lean, mark);
+    pin.visible = false;
+    return pin;
   }
 
   private listen(
@@ -464,24 +522,21 @@ export class InputController {
       const p = hs.includes(id) ? rt.handlePosition(id) : null;
       const m = this.pinMarkers[i]!;
       m.visible = !!p;
-      if (p) m.position.set(p.x, p.y + 0.008, p.z);
+      // Stand the pin in the top of whatever is stacked at the pinned spot.
+      if (p) m.position.set(p.x, (rt.surfaceTop(p.x, p.z, 0.012) ?? p.y) + 0.0008, p.z);
     });
   }
 
   dispose() {
     this.offFrame();
     for (const c of this.cleanup) c();
-    for (const o of [
-      this.hoverRing,
-      this.reticleMesh,
-      this.liftLine,
-      this.shadow,
-      ...this.pinMarkers,
-    ]) {
+    for (const o of [this.hoverRing, this.reticleMesh, this.liftLine, this.shadow]) {
       o.removeFromParent();
       o.geometry.dispose();
       (o.material as THREE.Material).dispose();
     }
+    for (const pin of this.pinMarkers) pin.removeFromParent();
+    for (const part of this.pinParts) part.dispose();
     this.listeners.clear();
   }
 }

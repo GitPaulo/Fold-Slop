@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Icon } from './Icon';
 import { KeyHint } from './KeyHint';
 import { MedalTargets } from './Medals';
+import modal from './Modal.module.css';
 import styles from './HelpModal.module.css';
 
 const k = (key: string) => <KeyHint>{key}</KeyHint>;
@@ -59,7 +60,9 @@ export function HelpModal({ opened, onClose }: { opened: boolean; onClose: () =>
       onClose={onClose}
       title="How to play"
       size="lg"
+      centered
       closeButtonProps={{ 'aria-label': 'Close help' }}
+      classNames={modal}
     >
       <p className={styles.goal}>
         Fold the cloth to match the goal. Lift an edge, carry it over and lay it down so the edges

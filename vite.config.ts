@@ -9,6 +9,11 @@ export default defineConfig({
   plugins: [react(), thirdPartyNotices()],
   // poly2tri (CommonJS) reads the Node `global` object.
   define: { global: 'globalThis' },
+  // The dev server pre-bundles dependencies without `define`, so poly2tri needs it here too
+  // (otherwise the game fails to start in `npm run dev` with "global is not defined").
+  optimizeDeps: {
+    rolldownOptions: { transform: { define: { global: 'globalThis' } } },
+  },
   build: {
     target: 'es2022',
     sourcemap: true,

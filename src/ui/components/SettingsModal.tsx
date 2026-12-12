@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { Settings } from '../../application/ports';
 import { useGame, useSessionView } from '../GameContext';
 import { Button } from './Button';
+import modal from './Modal.module.css';
 import styles from './SettingsModal.module.css';
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
@@ -55,7 +56,7 @@ export function SettingsModal({ opened, onClose }: { opened: boolean; onClose: (
       size={510}
       centered
       closeButtonProps={{ 'aria-label': 'Close settings' }}
-      classNames={{ title: styles.title, header: styles.header, body: styles.body }}
+      classNames={modal}
     >
       <Stack gap="sm">
         <Group justify="space-between">

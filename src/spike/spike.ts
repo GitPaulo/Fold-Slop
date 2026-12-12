@@ -91,7 +91,7 @@ async function main() {
     type: 'box',
     center: [0, -0.02, 0],
     halfExtents: [0.6, 0.02, 0.4],
-    friction: 0.6,
+    friction: 0.35, // matches the game table (NedoClothRuntime)
   });
   world.addCollider({ type: 'plane', normal: [0, 1, 0], offset: -0.75 });
 

@@ -24,6 +24,7 @@ const PATHS = {
     </>
   ),
   back: <path d="M12.5 4 6.5 10l6 6" strokeWidth="2.2" />,
+  code: <path d="M7 5.5 2.5 10 7 14.5M13 5.5l4.5 4.5-4.5 4.5M11.2 4 8.8 16" />,
   clock: (
     <>
       <circle cx="10" cy="10" r="7.5" />

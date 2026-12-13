@@ -9,7 +9,7 @@ import { InputController } from '../engine/InputController';
 import { NedoClothRuntime } from '../engine/NedoClothRuntime';
 import { Stage } from '../engine/Stage';
 import { WebAudioPort } from '../platform/audio';
-import { browserClock, prefersReducedMotion } from '../platform/browser';
+import { browserClock, onReducedMotionChange, prefersReducedMotion } from '../platform/browser';
 import { LocalSaveStore } from '../platform/saveStore';
 import { createAssistPanel } from './assistPanel';
 
@@ -109,6 +109,8 @@ export async function createGame(container: HTMLElement): Promise<Game> {
     );
   };
   const unsub = session.subscribe(apply);
+  // "Follow system" must follow a change made while the game is open, too.
+  const offMotion = onReducedMotionChange(apply);
   apply();
   const stopLagWatch = watchSimulationSpeed(runtime, session);
 
@@ -129,12 +131,14 @@ export async function createGame(container: HTMLElement): Promise<Game> {
     dispose() {
       stopLagWatch();
       unsub();
+      offMotion();
       session.dispose();
       input.dispose();
       assists?.dispose();
       guide.dispose();
       runtime.dispose();
       stage.dispose();
+      audio.dispose();
     },
   };
 

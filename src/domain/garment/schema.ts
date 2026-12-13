@@ -38,8 +38,8 @@ const OutlinePoint = z.object({
 });
 
 /**
- * One fold: everything on the LEFT of the directed line a→b (as seen from above, looking down
- * the y axis with x right and z toward the player) is lifted and flipped over the line.
+ * One fold: everything on the RIGHT of the directed line a→b (standing at `a` facing `b`, seen
+ * from above with x right and z toward the player) is lifted and flipped over the line.
  * Lines are expressed in the coordinates of the configuration produced by the previous steps.
  */
 const FoldStep = z.object({

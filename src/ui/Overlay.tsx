@@ -3,8 +3,9 @@
  * app-wide dialogs (How to play, Settings) and offers them to screens through UiContext.
  * Keyboard shortcuts are declared by each screen, not here.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { PlayMode } from '../domain/progression/levels';
+import { onReducedMotionChange, prefersReducedMotion } from '../platform/browser';
 import { useGame, useSessionView } from './GameContext';
 import { UiContext, type UiApi } from './UiContext';
 import { HelpModal } from './components/HelpModal';
@@ -49,6 +50,8 @@ export function Overlay() {
   );
 
   // Reduced motion (Settings or system) also turns off UI animation: styles.css keys off this.
+  // Subscribing to the system preference re-renders when it changes under "Follow system".
+  useSyncExternalStore(onReducedMotionChange, prefersReducedMotion);
   const reduced = game.reducedMotion();
   useEffect(() => {
     document.documentElement.dataset.reducedMotion = String(reduced);
@@ -106,11 +109,16 @@ export function Overlay() {
       body = (
         <ErrorScreen
           message={view.error ?? 'Unknown error'}
-          onRetry={() => void session.retry()}
-          onMenu={() => {
-            session.exitToMenu();
-            setMenu({ page: 'main' });
-          }}
+          // After device loss nothing on the page can draw again: only Reload is offered.
+          onRetry={view.deviceLost ? undefined : () => void session.retry()}
+          onMenu={
+            view.deviceLost
+              ? undefined
+              : () => {
+                  session.exitToMenu();
+                  setMenu({ page: 'main' });
+                }
+          }
         />
       );
       break;

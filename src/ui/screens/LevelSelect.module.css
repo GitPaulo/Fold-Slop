@@ -38,11 +38,20 @@
   color: var(--fs-ink);
   font: 700 15px/1 var(--fs-font-body);
   cursor: pointer;
+  transition: var(--fs-hover-transition);
+}
+
+.mode:hover {
+  background: var(--fs-hover);
 }
 
 .mode[aria-checked='true'] {
   background: var(--fs-ink);
   color: #fff;
+}
+
+.mode[aria-checked='true']:hover {
+  background: var(--fs-ink-hover);
 }
 
 /* Lines on the left, the selected garment on the right. */

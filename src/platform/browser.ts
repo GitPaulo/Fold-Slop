@@ -42,8 +42,16 @@ export async function checkWebGPU(): Promise<Capability> {
   }
 }
 
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
+
 export function prefersReducedMotion(): boolean {
-  return (
-    typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
+  return typeof matchMedia !== 'undefined' && matchMedia(REDUCED_MOTION).matches;
+}
+
+/** Notify when the system reduced-motion preference changes while the game is open. */
+export function onReducedMotionChange(listener: () => void): () => void {
+  if (typeof matchMedia === 'undefined') return () => {};
+  const query = matchMedia(REDUCED_MOTION);
+  query.addEventListener('change', listener);
+  return () => query.removeEventListener('change', listener);
 }

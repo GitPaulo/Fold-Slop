@@ -10,3 +10,10 @@
 .body {
   padding: 4px 24px 20px;
 }
+.close {
+  color: var(--fs-ink);
+  transition: var(--fs-hover-transition);
+}
+.close:hover {
+  background: var(--fs-hover);
+}

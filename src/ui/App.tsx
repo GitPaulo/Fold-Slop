@@ -1,6 +1,7 @@
 import { MantineProvider } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import { checkWebGPU, type Capability } from '../platform/browser';
+import { ErrorBoundary } from './ErrorBoundary';
 import { GameShell } from './GameShell';
 import { BootScreen } from './screens/BootScreen';
 import { UnsupportedScreen } from './screens/UnsupportedScreen';
@@ -18,13 +19,15 @@ export function App() {
   }, []);
   return (
     <MantineProvider theme={theme} forceColorScheme="light">
-      {!cap ? (
-        <BootScreen message="Checking your graphics…" />
-      ) : cap.ok ? (
-        <GameShell />
-      ) : (
-        <UnsupportedScreen capability={cap} />
-      )}
+      <ErrorBoundary>
+        {!cap ? (
+          <BootScreen message="Checking your graphics…" />
+        ) : cap.ok ? (
+          <GameShell />
+        ) : (
+          <UnsupportedScreen capability={cap} />
+        )}
+      </ErrorBoundary>
     </MantineProvider>
   );
 }

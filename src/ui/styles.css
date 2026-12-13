@@ -17,6 +17,11 @@
   --fs-label: #ffffff;
   --fs-paper: #f7f6f2;
   --fs-mist: #f1f3f7;
+  /* Hover: one shade for light controls, one for ink-filled ones, one for controls on dark. */
+  --fs-hover: #e8ecf4;
+  --fs-ink-hover: #24365e;
+  --fs-on-dark-hover: rgba(255, 255, 255, 0.24);
+  --fs-hover-transition: background-color 120ms ease;
   --fs-line: rgba(27, 42, 74, 0.14);
   --fs-stitch: rgba(27, 42, 74, 0.26);
   --fs-disabled-bg: #e3e6ec;

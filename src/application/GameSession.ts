@@ -64,6 +64,8 @@ export interface SessionView {
   readonly tutorialStep: number | null;
   readonly notice: string | null;
   readonly error: string | null;
+  /** The GPU device is gone: only a page reload can recover, so retrying is refused. */
+  readonly deviceLost: boolean;
   readonly settleElapsedMs: number;
   /** Folding is on hold (pause menu open): cloth commands are refused and the clock stops. */
   readonly paused: boolean;
@@ -128,6 +130,7 @@ export class GameSession {
       tutorialStep: null,
       notice: null,
       error: null,
+      deviceLost: false,
       settleElapsedMs: 0,
       paused: false,
       save: deps.store.load(),
@@ -206,6 +209,7 @@ export class GameSession {
   // --- lifecycle ---------------------------------------------------------------
   async start(levelId: string, mode: PlayMode): Promise<boolean> {
     if (this.view.phase === 'loading' || this.view.phase === 'settling') return false;
+    if (this.view.deviceLost) return false;
     if (mode === 'challenge' && !this.isUnlocked(levelId)) return false;
     const attempt = ++this.attempt;
     this.clearPause();
@@ -214,6 +218,9 @@ export class GameSession {
       phase: 'loading',
       mode,
       levelId,
+      // Name the level while it loads, not the one before it.
+      levelTitle: this.levels().find((l) => l.id === levelId)?.title ?? null,
+      garmentName: null,
       result: null,
       newBest: false,
       error: null,
@@ -405,6 +412,10 @@ export class GameSession {
         // Keep folding after a result: always in practice, or when the attempt was not scorable.
         if (phase !== 'scored') return false;
         if (this.view.mode !== 'practice' && this.view.result?.valid) return false;
+        // Settling and reading the result is not folding time: count it like a pause.
+        const { startedAt, finishedAt } = this.view;
+        if (startedAt !== null && finishedAt !== null)
+          this.pausedMs += Math.max(0, this.deps.clock.now() - finishedAt);
         this.set({ phase: 'playing', result: null, finishedAt: null });
         return true;
       }
@@ -564,7 +575,12 @@ export class GameSession {
       }
     }
     this.attempt++;
-    this.set({ phase: 'error', handles: [], error: f.message });
+    this.set({
+      phase: 'error',
+      handles: [],
+      error: f.message,
+      deviceLost: this.view.deviceLost || f.kind === 'device-lost',
+    });
   }
 }
 

@@ -8,8 +8,8 @@ export function ErrorScreen({
   onMenu,
 }: {
   message: string;
-  onRetry?: () => void;
-  onMenu?: () => void;
+  onRetry?: (() => void) | undefined;
+  onMenu?: (() => void) | undefined;
 }) {
   return (
     <div className={styles.center}>

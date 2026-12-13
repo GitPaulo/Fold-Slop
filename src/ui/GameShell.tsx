@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { Game } from '../app/createGame';
+import { ErrorBoundary } from './ErrorBoundary';
 import { GameContext } from './GameContext';
 import { Overlay } from './Overlay';
 import { BootScreen } from './screens/BootScreen';
@@ -61,7 +62,10 @@ export function GameShell() {
         <ErrorScreen message={failure} />
       ) : game ? (
         <GameContext.Provider value={game}>
-          <Overlay />
+          {/* Inside the shell, so a screen that throws leaves the canvas and game running. */}
+          <ErrorBoundary>
+            <Overlay />
+          </ErrorBoundary>
         </GameContext.Provider>
       ) : (
         <BootScreen message="Setting up the folding table…" />

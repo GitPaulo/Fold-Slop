@@ -35,10 +35,11 @@
   color: #fff;
   font: 700 14px/1 var(--fs-font-body);
   cursor: pointer;
+  transition: var(--fs-hover-transition);
 }
 
 .close:hover {
-  background: rgba(255, 255, 255, 0.24);
+  background: var(--fs-on-dark-hover);
 }
 
 @keyframes rise {

@@ -14,7 +14,7 @@
   cursor: pointer;
   transition:
     transform 120ms var(--fs-ease-out),
-    background-color 120ms ease;
+    var(--fs-hover-transition);
 }
 
 .button:active:not(:disabled) {
@@ -79,7 +79,7 @@
 }
 
 .primary:hover:not(:disabled) {
-  background: #24365e;
+  background: var(--fs-ink-hover);
 }
 
 .primary .sublabel {
@@ -105,7 +105,7 @@
 }
 
 .secondary:hover:not(:disabled) {
-  background: var(--fs-mist);
+  background: var(--fs-hover);
 }
 
 .secondary:disabled {
@@ -121,7 +121,7 @@
 }
 
 .quiet:hover:not(:disabled) {
-  background: var(--fs-mist);
+  background: var(--fs-hover);
 }
 
 .chip {
@@ -132,7 +132,7 @@
 }
 
 .chip:hover:not(:disabled) {
-  background: #fff;
+  background: var(--fs-hover);
 }
 
 .chip:disabled {
@@ -145,6 +145,11 @@
   color: #fff;
 }
 
+/* Without this the light hover above would win and hide the white label. */
+.chip[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--fs-ink-hover);
+}
+
 .onDark {
   background: transparent;
   color: #fff;
@@ -152,7 +157,7 @@
 }
 
 .onDark:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--fs-on-dark-hover);
 }
 
 /* --- sizes --------------------------------------------------------------------- */

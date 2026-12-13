@@ -253,6 +253,32 @@ describe('GameSession state machine', () => {
     expect(session.getView().phase).toBe('playing');
   });
 
+  it('does not count settling or the results card as folding time after Keep folding', async () => {
+    const { session, runtime, clock } = setup();
+    await session.start('first-fold', 'challenge');
+    session.dispatch({ type: 'grab', id: 'hand', vertex: 0, target: T });
+    clock.t += 10_000;
+    runtime.motion = { p95: 0.2, mean: 0.05 };
+    session.dispatch({ type: 'submit' });
+    await settled(session);
+    expect(session.elapsedMs()).toBe(10_000);
+    clock.t += 120_000; // reading the result
+    expect(session.dispatch({ type: 'continue' })).toBe(true);
+    expect(session.elapsedMs()).toBe(10_000);
+    clock.t += 5_000;
+    expect(session.elapsedMs()).toBe(15_000);
+  });
+
+  it('names the level being loaded, not the previous one', async () => {
+    const { session } = setup();
+    const [first, second] = catalog.levels();
+    await session.start(first!.id, 'practice');
+    const loading = session.start(second!.id, 'practice');
+    expect(session.getView()).toMatchObject({ phase: 'loading', levelTitle: second!.title });
+    await loading;
+    expect(session.getView().levelTitle).toBe(second!.title);
+  });
+
   it('discards a pending score when the player resets during settling', async () => {
     const { session, runtime } = setup();
     await session.start('first-fold', 'challenge');
@@ -307,6 +333,11 @@ describe('GameSession state machine', () => {
     runtime.faultListener!({ kind: 'device-lost', message: 'GPU device lost' });
     expect(session.getView().phase).toBe('error');
     expect(session.getView().error).toBe('GPU device lost');
+    // The lost device can't be reused: retrying is refused and only a reload helps.
+    expect(session.getView().deviceLost).toBe(true);
+    expect(await session.retry()).toBe(false);
+    expect(await session.start('first-fold', 'practice')).toBe(false);
+    expect(session.getView().phase).toBe('error');
   });
 
   it('keeps the result on screen and respawns the cloth on a NaN after scoring', async () => {

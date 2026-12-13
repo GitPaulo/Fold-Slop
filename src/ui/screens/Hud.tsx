@@ -45,6 +45,11 @@ export function Hud() {
   const submit = () => session.dispatch({ type: 'submit' });
   const undo = () => session.dispatch({ type: 'undo' });
   const reset = () => session.dispatch({ type: 'reset' });
+  // Reading the help is not folding time: pause first, as Esc does, so the clock stops.
+  const help = () => {
+    session.pause();
+    openHelp();
+  };
 
   useHotkeys(
     {
@@ -54,8 +59,8 @@ export function Hud() {
       KeyU: undo,
       'Ctrl+KeyZ': undo,
       KeyC: () => !holdingAny && toggleLook(),
-      KeyH: openHelp,
-      F1: openHelp,
+      KeyH: help,
+      F1: help,
     },
     folding,
   );
@@ -68,7 +73,8 @@ export function Hud() {
     return () => document.removeEventListener('visibilitychange', onHide);
   }, [session]);
 
-  const resetHold = useHoldKey('KeyR', HOLD_TO_RESET_MS, reset, folding || settling);
+  // Only while folding: during settling the Start over button and its hold progress are hidden.
+  const resetHold = useHoldKey('KeyR', HOLD_TO_RESET_MS, reset, folding);
 
   return (
     <>

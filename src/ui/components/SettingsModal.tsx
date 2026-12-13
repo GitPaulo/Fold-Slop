@@ -3,8 +3,11 @@ import { useState } from 'react';
 import type { Settings } from '../../application/ports';
 import { useGame, useSessionView } from '../GameContext';
 import { Button } from './Button';
+import { Icon } from './Icon';
 import modal from './Modal.module.css';
 import styles from './SettingsModal.module.css';
+
+const REPO_URL = 'https://github.com/GitPaulo/Fold-Slop';
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 
@@ -156,9 +159,18 @@ export function SettingsModal({ opened, onClose }: { opened: boolean; onClose: (
               >
                 Reset progress…
               </Button>
-              <Button variant="primary" keyHint="Esc" onClick={close}>
-                Done
-              </Button>
+              <Group gap="xs">
+                <Button
+                  variant="quiet"
+                  icon={<Icon name="code" />}
+                  onClick={() => window.open(REPO_URL, '_blank', 'noopener,noreferrer')}
+                >
+                  GitHub
+                </Button>
+                <Button variant="primary" keyHint="Esc" onClick={close}>
+                  Done
+                </Button>
+              </Group>
             </>
           )}
         </Group>

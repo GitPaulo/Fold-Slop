@@ -106,3 +106,138 @@ export function pinchLayers(
   }
   return out;
 }
+
+/** An orthonormal frame on the cloth: two tangents and the material normal. */
+export interface PatchFrame {
+  readonly t1: [number, number, number];
+  readonly n: [number, number, number];
+  readonly t2: [number, number, number];
+}
+
+/**
+ * The vertices within `radius` of `vertex` in the flat pattern: the patch a frame is fitted to.
+ */
+export function patchVertices(geometry: GarmentGeometry, vertex: number, radius: number): number[] {
+  const rest = geometry.positions;
+  const x = rest[vertex * 3]!;
+  const z = rest[vertex * 3 + 2]!;
+  const out: number[] = [];
+  for (let u = 0; u < geometry.vertexCount; u++)
+    if (Math.hypot(rest[u * 3]! - x, rest[u * 3 + 2]! - z) <= radius) out.push(u);
+  return out;
+}
+
+/**
+ * Local frame of the cloth over `patch` (vertex indices) in pose `current`: the least-squares map
+ * from the flat pattern's (x, z) to the pose, orthonormalised. `n` is the material normal: +y for
+ * the sheet as laid out, and it turns with the cloth, so it points down once a fold has turned the
+ * patch over. Null when the patch is too crumpled or too small to define a plane.
+ *
+ * A hand that pinches several layers holds them at fixed coordinates in this frame, so the stack
+ * keeps its order through the fold instead of being squeezed through itself.
+ */
+export function patchFrame(
+  geometry: GarmentGeometry,
+  current: Float32Array,
+  patch: readonly number[],
+): PatchFrame | null {
+  if (patch.length < 3) return null;
+  const rest = geometry.positions;
+  let rx = 0,
+    rz = 0,
+    px = 0,
+    py = 0,
+    pz = 0;
+  for (const v of patch) {
+    rx += rest[v * 3]!;
+    rz += rest[v * 3 + 2]!;
+    px += current[v * 3]!;
+    py += current[v * 3 + 1]!;
+    pz += current[v * 3 + 2]!;
+  }
+  const k = 1 / patch.length;
+  rx *= k;
+  rz *= k;
+  px *= k;
+  py *= k;
+  pz *= k;
+  // A = Σ d dᵀ (2×2, rest), B = Σ q dᵀ (3×2): F = B A⁻¹.
+  let axx = 0,
+    axz = 0,
+    azz = 0;
+  const b = [0, 0, 0, 0, 0, 0]; // rows x,y,z; columns (x, z)
+  for (const v of patch) {
+    const dx = rest[v * 3]! - rx;
+    const dz = rest[v * 3 + 2]! - rz;
+    const q = [current[v * 3]! - px, current[v * 3 + 1]! - py, current[v * 3 + 2]! - pz];
+    axx += dx * dx;
+    axz += dx * dz;
+    azz += dz * dz;
+    for (let r = 0; r < 3; r++) {
+      b[r * 2]! += q[r]! * dx;
+      b[r * 2 + 1]! += q[r]! * dz;
+    }
+  }
+  const det = axx * azz - axz * axz;
+  if (!(det > 1e-12)) return null;
+  const ixx = azz / det;
+  const ixz = -axz / det;
+  const izz = axx / det;
+  const fx = [0, 1, 2].map((r) => b[r * 2]! * ixx + b[r * 2 + 1]! * ixz) as [
+    number,
+    number,
+    number,
+  ];
+  const fz = [0, 1, 2].map((r) => b[r * 2]! * ixz + b[r * 2 + 1]! * izz) as [
+    number,
+    number,
+    number,
+  ];
+  // n = fz × fx: +y for the flat layout.
+  const n: [number, number, number] = [
+    fz[1] * fx[2] - fz[2] * fx[1],
+    fz[2] * fx[0] - fz[0] * fx[2],
+    fz[0] * fx[1] - fz[1] * fx[0],
+  ];
+  const nl = Math.hypot(...n);
+  const scale = Math.hypot(...fx) * Math.hypot(...fz);
+  // Crumpled into a line: no plane to speak of.
+  if (!(scale > 0) || nl < 0.2 * scale) return null;
+  n[0] /= nl;
+  n[1] /= nl;
+  n[2] /= nl;
+  const d = fx[0] * n[0] + fx[1] * n[1] + fx[2] * n[2];
+  const t1: [number, number, number] = [fx[0] - d * n[0], fx[1] - d * n[1], fx[2] - d * n[2]];
+  const tl = Math.hypot(...t1);
+  t1[0] /= tl;
+  t1[1] /= tl;
+  t1[2] /= tl;
+  const t2: [number, number, number] = [
+    n[1] * t1[2] - n[2] * t1[1],
+    n[2] * t1[0] - n[0] * t1[2],
+    n[0] * t1[1] - n[1] * t1[0],
+  ];
+  return { t1, n, t2 };
+}
+
+/**
+ * Spread pinched layers apart along the normal: given each layer's height along the grabbed
+ * layer's normal (the grabbed one at 0), push them out so neighbours in the stack are at least
+ * `gap` apart, keeping their order. Layers held closer than the contact barrier are pulled into
+ * each other by their grabs, which is how a pinch tangles a stack.
+ */
+export function separateLayers(heights: readonly number[], gap: number): number[] {
+  const order = heights.map((h, i) => ({ h, i })).sort((a, b) => a.h - b.h);
+  const out = new Array<number>(heights.length);
+  let prev = 0;
+  for (const { h, i } of order.filter((o) => o.h >= 0)) {
+    prev = Math.max(h, prev + gap);
+    out[i] = prev;
+  }
+  prev = 0;
+  for (const { h, i } of order.filter((o) => o.h < 0).reverse()) {
+    prev = Math.min(h, prev - gap);
+    out[i] = prev;
+  }
+  return out;
+}

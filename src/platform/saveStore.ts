@@ -26,6 +26,7 @@ const SettingsSchema = z.object({
   showGuide: z.boolean(),
   quality: z.enum(['performance', 'balanced', 'quality']),
   invertWheel: z.boolean(),
+  showLiftGuide: z.boolean(),
 });
 
 const BestSchema = z.object({

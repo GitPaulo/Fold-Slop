@@ -32,10 +32,17 @@ import type { SpawnTransform } from '../domain/progression/levels';
 import type { ClothSnapshot } from '../domain/scoring/evaluate';
 import { spanVertices } from '../domain/folding/assists';
 import { grabPatchWeights } from '../domain/folding/grabPatch';
-import { boundaryMask, pinchLayers } from '../domain/folding/pinch';
+import {
+  boundaryMask,
+  patchFrame,
+  patchVertices,
+  pinchLayers,
+  separateLayers,
+} from '../domain/folding/pinch';
 import { TABLE, clampToReach } from '../domain/table';
 import type { Stage } from './Stage';
 import { PositionReadback } from './PositionReadback';
+import { SmoothClothSurface } from './SmoothClothSurface';
 import { garmentAlbedo, weaveNormal } from './textures';
 
 const SPAWN_HEIGHT = 0.004;
@@ -50,6 +57,22 @@ const PIN_MAX_HEIGHT = 0.03;
 /** A hand at a stacked edge holds at most this many layers (domain/folding/pinch.ts). */
 const PINCH_LAYERS = 4;
 const PINCH_DEPTH = 0.03;
+/** Pinched layers are held at least this far apart along the cloth's normal (m). */
+const PINCH_GAP = 0.003;
+/** Each frame the pinch frame turns this share of the way to the cloth's measured frame. */
+const PINCH_FRAME_FOLLOW = 0.35;
+/** Frame axes this close to the measured ones (cos of about 1°) count as unchanged. */
+const FRAME_STILL = Math.cos((1 * Math.PI) / 180);
+/**
+ * The hand never carries cloth lower than this above the cloth already lying under it (m). Held
+ * cloth pulled down into a stack is pressed through it by the grab, which is how drags tangle.
+ */
+const FLOOR_CLEARANCE = 0.004;
+/** How wide the floor looks under the hand (m), and how far ahead along its path. */
+const FLOOR_RADIUS = 0.012;
+const FLOOR_LOOKAHEAD = 0.025;
+/** Only cloth this low counts as lying on the table: a stack, not cloth carried over it (m). */
+const FLOOR_MAX_HEIGHT = 0.05;
 /** Most extra points a hand span holds along the edge (evenly spread). */
 const SPAN_POINTS = 8;
 /** Grab patch tint by layers held (1, 2, 3, 4+): deeper for a thicker stack. */
@@ -63,8 +86,23 @@ interface Handle {
   vertex: number;
   current: THREE.Vector3;
   desired: THREE.Vector3;
-  /** The other layers pinched with the grabbed one, held at a fixed horizontal offset from it. */
-  layers: { grab: GrabHandle; offset: THREE.Vector3 }[];
+  /**
+   * The other layers pinched with the grabbed one, each held at fixed coordinates in the grabbed
+   * patch's own frame (along its two tangents and its normal), so the stack keeps its order as
+   * the fold turns it over.
+   */
+  layers: { grab: GrabHandle; local: THREE.Vector3 }[];
+  /** The grabbed patch (flat-pattern neighbours) whose frame carries the pinched layers. */
+  patch: number[];
+  /** Smoothed frame of the grabbed patch: tangent, normal, tangent. */
+  frame: [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+  /**
+   * Per vertex: distance in the flat pattern to the nearest point this hand holds. Cloth near
+   * what is held hangs from the hand, so it is not part of the stack underneath.
+   */
+  heldDistance: Float32Array | null;
+  /** Lowest the hand may go here: just above the cloth lying under it (-Infinity: no limit). */
+  floor: number;
   /** Every vertex a solver grab is anchored at (the grabbed one first), for the tint. */
   anchors: number[];
   /** Layers held at the grabbed point (1 + pinched layers). */
@@ -76,6 +114,10 @@ export type SolverQuality = Settings['quality'];
 function worldOptions(device: GPUDevice, q: SolverQuality): WorldOptions {
   return {
     device,
+    // Spread each frame's hand motion over its substeps. Without this a grab's target jumps a
+    // whole frame's travel (up to 18 mm) on the first substep, further than the 2 mm contact
+    // barrier can stop, and the held cloth is yanked through the layer below.
+    kinematicInterpolation: true,
     fixedDt: q === 'performance' ? 1 / 180 : 1 / 240,
     maxSubsteps: q === 'performance' ? 3 : 4,
     solverIterations: q === 'performance' ? 4 : 5,
@@ -103,6 +145,9 @@ export class NedoClothRuntime implements ClothRuntime {
   private readback: PositionReadback | null = null;
   readonly mesh: THREE.Mesh;
   private readonly material: THREE.MeshStandardNodeMaterial;
+  /** The finely tessellated surface actually drawn (`mesh` is the solver's coarse sheet). */
+  private smooth: SmoothClothSurface | null = null;
+  private smoothActive = false;
   private proxyPositions = new Float32Array(0);
   private readonly proxyGeometry = new THREE.BufferGeometry();
   private readonly proxy: THREE.Mesh;
@@ -285,7 +330,6 @@ export class NedoClothRuntime implements ClothRuntime {
     this.material.normalScale.set(0.6, 0.6);
     this.material.roughness = fabric.roughness;
     this.material.needsUpdate = true;
-    this.mesh.visible = true;
 
     this.binding = createThreeBinding({
       renderer: this.stage.renderer,
@@ -299,6 +343,14 @@ export class NedoClothRuntime implements ClothRuntime {
       bindings: [this.binding],
     });
     this.readback = new PositionReadback(body.createReadbackStream());
+    // Draw the smooth refined surface when the GPU path is there; otherwise the coarse sheet.
+    const device = getWebGPUDevice(this.stage.renderer);
+    if (!this.smooth && device) {
+      this.smooth = new SmoothClothSurface(this.stage.renderer, device, this.material);
+      this.stage.scene.add(this.smooth.mesh);
+    }
+    this.smoothActive = this.smooth?.attach(geometry, spawnPos) ?? false;
+    this.mesh.visible = !this.smoothActive;
     this.proxyPositions = new Float32Array(spawnPos);
     this.proxyGeometry.setAttribute('position', new THREE.BufferAttribute(this.proxyPositions, 3));
     this.proxyGeometry.setIndex(new THREE.BufferAttribute(geometry.triangles, 1));
@@ -353,29 +405,118 @@ export class NedoClothRuntime implements ClothRuntime {
     };
     const grab = this.body.grab(vertex, [at.x, at.y, at.z], options);
     const others = this.heldWith(vertex, radius, isPin);
-    const layers = others.map((v) => {
-      const p = this.proxyPositions;
-      const where: [number, number, number] = [p[v * 3]!, p[v * 3 + 1]!, p[v * 3 + 2]!];
-      return {
-        grab: this.body!.grab(v, where, options),
-        offset: new THREE.Vector3(...where).sub(at),
-      };
+    const geometry = this.bundle.geometry;
+    const patch = patchVertices(geometry, vertex, Math.max(radius, 1.6 * geometry.edgeLength));
+    const f = patchFrame(geometry, this.proxyPositions, patch);
+    const frame: [THREE.Vector3, THREE.Vector3, THREE.Vector3] = f
+      ? [new THREE.Vector3(...f.t1), new THREE.Vector3(...f.n), new THREE.Vector3(...f.t2)]
+      : [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1)];
+    // Where each other layer sits in the grabbed patch's frame. Along the normal, spread them
+    // to at least a gap apart (in their stack order) so no grab pulls one layer into another.
+    const p = this.proxyPositions;
+    const locals = others.map((v) => {
+      const o = new THREE.Vector3(p[v * 3]!, p[v * 3 + 1]!, p[v * 3 + 2]!).sub(at);
+      return new THREE.Vector3(o.dot(frame[0]), o.dot(frame[1]), o.dot(frame[2]));
     });
+    const gap = Math.max(PINCH_GAP, this.bundle.fabric.thickness);
+    const heights = separateLayers(
+      locals.map((l) => l.y),
+      gap,
+    );
+    locals.forEach((l, i) => (l.y = heights[i]!));
+    const layers = others.map((v, i) => ({
+      grab: this.body!.grab(v, [p[v * 3]!, p[v * 3 + 1]!, p[v * 3 + 2]!], options),
+      local: locals[i]!,
+    }));
     const reach = clampToReach(target[0], target[1], target[2]);
     const desired = reach ? new THREE.Vector3(...reach) : at.clone();
     // Hold the cloth where it lies. Pulling a pinned upper layer down to the table drags it
     // into the layers below, and the pin and the contact barrier then fight (the cloth shakes).
     if (isPin)
       desired.y = THREE.MathUtils.clamp(at.y, TABLE.topY + PIN_HEIGHT, TABLE.topY + PIN_MAX_HEIGHT);
-    this.handles.set(id, {
+    const anchors = [vertex, ...others];
+    const handle: Handle = {
       grab,
       vertex,
       current: at,
       desired,
       layers,
-      anchors: [vertex, ...others],
+      patch,
+      frame,
+      heldDistance: isPin ? null : restDistanceTo(geometry, anchors),
+      floor: -Infinity,
+      anchors,
       layerCount: 1 + this.pinch(vertex, radius).length,
-    });
+    };
+    this.handles.set(id, handle);
+    // Place the layers in the frame now, so their grabs start where the frame says.
+    this.place(handle);
+  }
+
+  /** The hand has reached where it was sent (lifted over any cloth in the way). */
+  handleArrived(id: HandleId): boolean {
+    const h = this.handles.get(id);
+    if (!h) return true;
+    return h.current.distanceTo(this.effectiveTarget(h)) < 1e-4;
+  }
+
+  /** Top of the cloth lying under a hand (what it would set the held cloth on), or null if bare. */
+  handFloor(id: HandleId): number | null {
+    const h = this.handles.get(id);
+    return h && Number.isFinite(h.floor) ? h.floor - FLOOR_CLEARANCE : null;
+  }
+
+  private effectiveTarget(h: Handle): THREE.Vector3 {
+    const t = h.desired.clone();
+    if (h.floor > t.y) t.y = Math.min(h.floor, TABLE.topY + FLOOR_MAX_HEIGHT);
+    return t;
+  }
+
+  /**
+   * Top of the cloth lying on the table within `FLOOR_RADIUS` of (x, z), plus clearance, ignoring
+   * cloth this hand holds or that hangs from it: cloth within reach of the hand's grip in the flat
+   * pattern (the reach grows with the hand's height, as more cloth hangs below a higher hand).
+   */
+  private floorAt(h: Handle, x: number, z: number): number {
+    const held = h.heldDistance;
+    if (!held || !this.bundle) return -Infinity;
+    const lift = Math.max(0, h.current.y - TABLE.topY);
+    const reach = 1.5 * this.bundle.manifest.grabRadius + 1.5 * lift;
+    const p = this.proxyPositions;
+    const r2 = FLOOR_RADIUS * FLOOR_RADIUS;
+    const maxY = TABLE.topY + FLOOR_MAX_HEIGHT;
+    let top = -Infinity;
+    for (let v = 0; v < held.length; v++) {
+      if (held[v]! < reach) continue;
+      const y = p[v * 3 + 1]!;
+      if (y > maxY || y <= top) continue;
+      const dx = p[v * 3]! - x;
+      const dz = p[v * 3 + 2]! - z;
+      if (dx * dx + dz * dz <= r2) top = y;
+    }
+    return top + FLOOR_CLEARANCE;
+  }
+
+  /**
+   * Refit the hand's grabbed patch frame to the latest cloth pose, smoothly. Returns whether it
+   * turned enough to move the pinched layers: readback noise alone must not keep the cloth awake.
+   * Pins hold still, so their frame stays as it was at the grab.
+   */
+  private followFrame(h: Handle): boolean {
+    if (!this.bundle || h.layers.length === 0 || !h.heldDistance) return false;
+    const f = patchFrame(this.bundle.geometry, this.proxyPositions, h.patch);
+    if (!f) return false;
+    const [t1, n, t2] = h.frame;
+    const nn = new THREE.Vector3(...f.n);
+    const nt = new THREE.Vector3(...f.t1);
+    // The cloth turns continuously; a sudden reversal is a bad fit (a crumpled patch), not motion.
+    if (nn.dot(n) < 0) return false;
+    if (nn.dot(n) > FRAME_STILL && nt.dot(t1) > FRAME_STILL) return false;
+    n.lerp(nn, PINCH_FRAME_FOLLOW).normalize();
+    t1.lerp(nt, PINCH_FRAME_FOLLOW);
+    t1.addScaledVector(n, -t1.dot(n)).normalize();
+    t2.crossVectors(n, t1);
+    return true;
   }
 
   /**
@@ -421,6 +562,7 @@ export class NedoClothRuntime implements ClothRuntime {
     for (let i = 0; i < this.tint.length; i++)
       if (this.tint[i]! > 0) this.tint[i] = this.tint[i]! ** 0.35;
     this.tintAttr.needsUpdate = true;
+    if (this.smoothActive) this.smooth?.setTint(this.tint);
   }
 
   private spanPoints(vertex: number): number[] {
@@ -446,10 +588,15 @@ export class NedoClothRuntime implements ClothRuntime {
   private place(h: Handle) {
     const c = h.current;
     h.grab.setTarget([c.x, c.y, c.z]);
-    // Pinched layers are held at the fingers' height: a fold turns the stack over, so a fixed
-    // vertical offset would drag the top layer through the others. Contact keeps them apart.
-    for (const l of h.layers)
-      l.grab.setTarget([c.x + l.offset.x, Math.max(TABLE.topY + 0.001, c.y), c.z + l.offset.z]);
+    // Pinched layers keep their place in the grabbed patch's frame. A fold turns that frame over,
+    // and the stack with it: the layer that lay under the grabbed one ends up on top of it.
+    const [t1, n, t2] = h.frame;
+    for (const l of h.layers) {
+      const x = c.x + t1.x * l.local.x + n.x * l.local.y + t2.x * l.local.z;
+      const y = c.y + t1.y * l.local.x + n.y * l.local.y + t2.y * l.local.z;
+      const z = c.z + t1.z * l.local.x + n.z * l.local.y + t2.z * l.local.z;
+      l.grab.setTarget([x, Math.max(TABLE.topY + 0.001, y), z]);
+    }
   }
 
   moveHandle(id: HandleId, target: Vec3): void {
@@ -503,12 +650,24 @@ export class NedoClothRuntime implements ClothRuntime {
     const simDt = Math.min(dt, cap);
     let moved = false;
     for (const h of this.handles.values()) {
-      const d = h.current.distanceTo(h.desired);
-      if (d > 1e-6) {
+      // Keep the held cloth above whatever lies under the hand, here and a little way ahead.
+      if (h.heldDistance) {
+        const ahead = new THREE.Vector3(h.desired.x - h.current.x, 0, h.desired.z - h.current.z);
+        const reach = Math.min(FLOOR_LOOKAHEAD, ahead.length());
+        if (reach > 1e-6) ahead.setLength(reach);
+        h.floor = Math.max(
+          this.floorAt(h, h.current.x, h.current.z),
+          this.floorAt(h, h.current.x + ahead.x, h.current.z + ahead.z),
+        );
+      }
+      const turned = this.followFrame(h);
+      const target = this.effectiveTarget(h);
+      const d = h.current.distanceTo(target);
+      if (d > 1e-6 || turned) {
         // Dragging low across a stack is where contact can tunnel: move more carefully there.
-        const low = Math.min(h.current.y, h.desired.y) - TABLE.topY < LOW_HANDLE_Y;
+        const low = Math.min(h.current.y, target.y) - TABLE.topY < LOW_HANDLE_Y;
         const step = (low ? HANDLE_SPEED_LOW : HANDLE_SPEED) * simDt;
-        h.current.lerp(h.desired, Math.min(1, step / d));
+        if (d > 1e-6) h.current.lerp(target, Math.min(1, step / d));
         this.place(h);
         moved = true;
       }
@@ -521,6 +680,7 @@ export class NedoClothRuntime implements ClothRuntime {
     const substeps = atRest ? this.world.advance(dt) : this.sync.advanceAndSync(dt);
     this.simTime += substeps * this.world.fixedDt;
     if (atRest) return;
+    if (this.smoothActive) this.smooth?.copyFrom(this.body.getPositionBufferView());
     this.stage.requestRender();
     if (this.readback?.update(this.proxyPositions, this.body.isSleeping)) this.proxySeq++;
   }
@@ -603,6 +763,8 @@ export class NedoClothRuntime implements ClothRuntime {
     this.world?.dispose();
     this.world = null;
     this.mesh.geometry.dispose();
+    this.smooth?.dispose();
+    this.smooth = null;
     this.material.map?.dispose();
     this.material.normalMap?.dispose();
     this.material.dispose();
@@ -622,4 +784,22 @@ export function speedStats(v: Float32Array): { p95: number; mean: number; max: n
   }
   s.sort();
   return { p95: s[Math.floor(n * 0.95)]!, mean: sum / n, max: s[n - 1]! };
+}
+
+/** Per vertex: distance in the flat pattern to the nearest of `anchors`. */
+function restDistanceTo(
+  geometry: { positions: Float32Array; vertexCount: number },
+  anchors: readonly number[],
+): Float32Array {
+  const rest = geometry.positions;
+  const out = new Float32Array(geometry.vertexCount).fill(Infinity);
+  for (const a of anchors) {
+    const ax = rest[a * 3]!;
+    const az = rest[a * 3 + 2]!;
+    for (let v = 0; v < out.length; v++) {
+      const d = Math.hypot(rest[v * 3]! - ax, rest[v * 3 + 2]! - az);
+      if (d < out[v]!) out[v] = d;
+    }
+  }
+  return out;
 }

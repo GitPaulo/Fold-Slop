@@ -24,6 +24,7 @@ import {
   type FoldAim,
 } from '../domain/folding/assists';
 import { TABLE } from '../domain/table';
+import { LiftGuide } from './LiftGuide';
 import type { NedoClothRuntime } from './NedoClothRuntime';
 import type { Stage } from './Stage';
 
@@ -51,6 +52,8 @@ export interface InputDeps {
   readonly dispatch: (cmd: Command) => boolean;
   readonly handles: () => readonly HandleId[];
   readonly invertWheel: () => boolean;
+  /** Draw the lift guide under the held cloth (a setting). */
+  readonly showLiftGuide: () => boolean;
   /** The level being played, for aiming the folding assists. */
   readonly bundle: () => LevelBundle | null;
 }
@@ -89,7 +92,7 @@ export class InputController {
 
   private readonly hoverRing: THREE.Mesh;
   private readonly reticleMesh: THREE.Mesh;
-  private readonly liftLine: THREE.Line;
+  private readonly liftGuide = new LiftGuide();
   private readonly shadow: THREE.Mesh;
   private readonly pinMarkers: THREE.Group[] = [];
   /** Folding assists (domain/folding/assists.ts) and what the current grab is aimed at. */
@@ -125,15 +128,6 @@ export class InputController {
     this.reticleMesh.rotation.x = -Math.PI / 2;
     this.reticleMesh.renderOrder = 10;
     this.reticleMesh.visible = false;
-    const lineGeom = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(),
-      new THREE.Vector3(),
-    ]);
-    this.liftLine = new THREE.Line(
-      lineGeom,
-      new THREE.LineBasicMaterial({ color: MARK.ink, transparent: true, opacity: 0.55 }),
-    );
-    this.liftLine.visible = false;
     this.shadow = new THREE.Mesh(
       new THREE.CircleGeometry(0.02, 32),
       new THREE.MeshBasicMaterial({
@@ -174,7 +168,7 @@ export class InputController {
     stage.scene.add(
       this.hoverRing,
       this.reticleMesh,
-      this.liftLine,
+      this.liftGuide.group,
       this.shadow,
       this.landing,
       this.magnetZone,
@@ -512,7 +506,14 @@ export class InputController {
     const hand = this.deps.handles().includes('hand')
       ? this.deps.runtime.handlePosition('hand')
       : null;
-    if (hand && Math.abs(hand.y - p.y) > PLACE.settle && performance.now() < p.until) return;
+    // The hand may stop short of p.y when cloth lies higher under it (the runtime's hand floor).
+    if (
+      hand &&
+      Math.abs(hand.y - p.y) > PLACE.settle &&
+      !this.deps.runtime.handleArrived('hand') &&
+      performance.now() < p.until
+    )
+      return;
     this.placing = null;
     if (hand) this.deps.dispatch({ type: 'release', id: 'hand' });
   }
@@ -718,16 +719,15 @@ export class InputController {
     }
     this.reticleMesh.visible = this.enabled && this.keyboardMode;
     this.reticleMesh.position.set(this.reticle.x, TABLE.topY + 0.002, this.reticle.z);
-    // Lift line and shadow under the hand.
-    this.liftLine.visible = !!hand;
+    // Lift guide and shadow under the hand, down to the cloth lying there (or the table).
+    const footY = hand ? (rt.handFloor('hand') ?? TABLE.topY) : TABLE.topY;
+    const { stage } = this.deps;
+    const guide = this.deps.showLiftGuide() ? hand : null;
+    this.liftGuide.update(guide, footY, stage.camera, stage.renderer.domElement.clientHeight);
     this.shadow.visible = !!hand;
     if (hand) {
-      const pos = this.liftLine.geometry.getAttribute('position') as THREE.BufferAttribute;
-      pos.setXYZ(0, hand.x, hand.y, hand.z);
-      pos.setXYZ(1, hand.x, TABLE.topY + 0.001, hand.z);
-      pos.needsUpdate = true;
-      this.shadow.position.set(hand.x, TABLE.topY + 0.0012, hand.z);
-      const s = 1 + (hand.y - TABLE.topY) * 4;
+      this.shadow.position.set(hand.x, footY + 0.0015, hand.z);
+      const s = 1 + (hand.y - footY) * 4;
       this.shadow.scale.setScalar(s);
       (this.shadow.material as THREE.MeshBasicMaterial).opacity = 0.22 / s;
     }
@@ -754,10 +754,10 @@ export class InputController {
   dispose() {
     this.offFrame();
     for (const c of this.cleanup) c();
+    this.liftGuide.dispose();
     for (const o of [
       this.hoverRing,
       this.reticleMesh,
-      this.liftLine,
       this.shadow,
       this.landing,
       this.magnetZone,

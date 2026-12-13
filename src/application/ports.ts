@@ -60,6 +60,8 @@ export interface Settings {
   readonly showGuide: boolean;
   readonly quality: 'performance' | 'balanced' | 'quality';
   readonly invertWheel: boolean;
+  /** Show the lift guide (height bar and landing ring) under the held cloth. */
+  readonly showLiftGuide: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -72,6 +74,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showGuide: true,
   quality: 'balanced',
   invertWheel: false,
+  showLiftGuide: true,
 };
 
 export interface SaveData {

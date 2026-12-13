@@ -17,13 +17,32 @@ All presets use automatic precision (f16 where supported), a 16 mm query radius,
 a 20 mm rest exclusion radius and the default 2 mm barrier radius.
 
 Hands and pins grab a patch of cloth with a force limit. Targets move at up to 1.1 m/s
-in simulation time. Within 3.5 cm of the table the limit falls to 0.45 m/s.
+in simulation time. Within 3.5 cm of the table the limit falls to 0.45 m/s. The world runs with
+`kinematicInterpolation`, so each frame's target motion is spread evenly over its substeps.
+
+The hand never carries cloth lower than 4 mm above the cloth already lying under it (and 2.5 cm
+ahead of it). Cloth the hand holds, or that hangs from it, doesn't count: that's anything within
+1.5 × the grab radius + 1.5 × the hand's height of the grip, measured in the flat pattern.
 
 A grab on the garment's edge also holds the other layers lying there (up to 4 layers, within the
-grab radius and 3 cm in height), each at its own offset from the hand. A grab one row inside the
+grab radius and 3 cm in height). Each layer is held at fixed coordinates in the grabbed patch's
+own frame (two tangents and the material normal, refitted every frame), spread at least 3 mm (or
+the fabric's thickness) apart along the normal in their stack order. A grab one row inside the
 edge holds only the layer touched. See [pinch.ts](../../src/domain/folding/pinch.ts).
 
+The solver's sheet (edges of 1.8–2.5 cm) is not what's drawn. The
+[render surface](../../src/domain/garment/subdivision.ts) is two rounds of Loop subdivision
+pushed to the limit surface, 16 triangles per solver triangle. Outline corners are held and hems
+stay straight. Each render vertex, and its normal, is a fixed stencil of about 10 solver
+vertices, applied in the vertex shader to the live positions
+([SmoothClothSurface](../../src/engine/SmoothClothSurface.ts)). Picking, pinching and scoring
+still use the solver's own vertices.
+
 ## Why
+
+- Drawn at solver resolution, a crease or a lifted hem showed its facets. Refining the solver
+  mesh instead would cost contact work at every substep: halving the edge length quadruples the
+  vertices. The render surface costs one 10 KB GPU copy per frame and a short loop per vertex.
 
 - `'dat-exact'` is what the library recommends for multi-layer cloth, but it costs about 4× per
   substep here. On the reference RTX 3070 with other GPU load it took the median frame from
@@ -38,10 +57,21 @@ edge holds only the layer touched. See [pinch.ts](../../src/domain/folding/pinch
 - The library's patch grab picks its vertices by distance in the flat pattern, so it only ever
   held the touched layer. Folding a folded stack then dragged the lower layers by friction alone
   and they sheared apart, undoing earlier folds. A real hand can get under every layer only
-  where their edges line up, hence the edge rule. Pinched layers are held at the hand's height,
-  not at a fixed vertical offset: a fold turns the stack over, and a fixed offset dragged the top
-  layer through the others. Scripted corrections hold one row inside the edge, so they move only
-  the layer they straighten.
+  where their edges line up, hence the edge rule. Scripted corrections hold one row inside the
+  edge, so they move only the layer they straighten.
+- Pinched layers used to be held at the hand's height. A stacked edge has every layer at the
+  same spot, so all their grabs pulled toward one point and pressed the layers through the 2 mm
+  barrier. A fixed vertical offset is no better: a fold turns the stack over, and the offset
+  dragged the top layer through the others. Holding each layer in the grabbed patch's frame
+  keeps it apart, and it turns over with the fold. The layer that lay under the grabbed one ends
+  up on top of it, as it would in a real hand.
+- `'substep'` contact runs without DAT's displacement budget, so the barrier is all that keeps
+  layers apart, and a vertex moving more than about 2 mm in one substep can pass through. Two
+  things exceeded that. Without `kinematicInterpolation` a grab target jumped a whole frame's
+  travel (up to 18 mm) on the first substep. And a hand carried low over a stack pulled its cloth
+  down into the stack. The hand floor stops the second. Cloth hanging from a higher hand is
+  ignored because the position readback lags a few frames: stale hanging cloth would read as a
+  floor above the hand and hold it up.
 - Speed limits are in simulated time because when the solver falls behind real time (heavy GPU
   load), wall-clock targets teleport and tear through contact.
 

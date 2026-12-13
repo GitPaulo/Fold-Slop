@@ -103,6 +103,11 @@ export function SettingsModal({ opened, onClose }: { opened: boolean; onClose: (
           checked={s.invertWheel}
           onChange={(e) => set({ invertWheel: e.currentTarget.checked })}
         />
+        <Switch
+          label="Show the lift guide while holding cloth"
+          checked={s.showLiftGuide}
+          onChange={(e) => set({ showLiftGuide: e.currentTarget.checked })}
+        />
         <span className={`eyebrow ${styles.divider}`}>Display</span>
         <div className={styles.row}>
           <span>Reduced motion</span>

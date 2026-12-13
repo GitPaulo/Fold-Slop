@@ -74,11 +74,10 @@ export function installDebugApi(game: Game) {
       await simSleep(waypointMs / 1000);
     }
     // Let the speed-limited hand arrive, then let the cloth drape before letting go.
-    const end = path[path.length - 1]!;
     const t0 = performance.now();
     for (;;) {
-      const h = runtime.handlePosition('hand');
-      if (!h || Math.hypot(h.x - end[0], h.y - end[1], h.z - end[2]) < 0.002) break;
+      // Arrived: at the end point, or as near as the cloth under it allows (the hand floor).
+      if (runtime.handleArrived('hand')) break;
       if (performance.now() - t0 > SIM_WAIT_CAP_MS) break;
       await frame();
     }

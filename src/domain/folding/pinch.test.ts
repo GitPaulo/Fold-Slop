@@ -3,7 +3,14 @@ import handkerchiefJson from '../../content/garments/handkerchief.json';
 import { buildGarmentGeometry } from '../garment/mesh';
 import { GarmentManifest, type FoldStep } from '../garment/schema';
 import { applyFolds } from './folds';
-import { boundaryMask, insideEdge, pinchLayers } from './pinch';
+import {
+  boundaryMask,
+  insideEdge,
+  patchFrame,
+  patchVertices,
+  pinchLayers,
+  separateLayers,
+} from './pinch';
 
 // 32 cm square.
 const g = buildGarmentGeometry(GarmentManifest.parse(handkerchiefJson));
@@ -113,5 +120,61 @@ describe('pinchLayers', () => {
     expect(pinchLayers(g, band, pos, top, { ...OPTS, maxLayers: 1 })).toEqual([]);
     expect(pinchLayers(g, band, pos, -1, OPTS)).toEqual([]);
     expect(pinchLayers(g, band, pos, g.vertexCount, OPTS)).toEqual([]);
+  });
+});
+
+describe('patchFrame', () => {
+  const centre = (() => {
+    let best = 0;
+    let bestD = Infinity;
+    for (let v = 0; v < g.vertexCount; v++) {
+      const d = Math.hypot(g.positions[v * 3]! - 0.1, g.positions[v * 3 + 2]! - 0.02);
+      if (d < bestD) [best, bestD] = [v, d];
+    }
+    return best;
+  })();
+  const patch = patchVertices(g, centre, 0.035);
+
+  it('is the table frame for the flat layout', () => {
+    const f = patchFrame(g, g.positions, patch)!;
+    expect(f.n[1]).toBeCloseTo(1, 6);
+    expect(f.t1[0]).toBeCloseTo(1, 6);
+  });
+
+  it('turns over with the cloth when a fold lays it face down', () => {
+    // The right half of the square folded over onto the left: x → -x, flipped.
+    const { pos } = folded([step([0, 1], [0, -1])]);
+    const f = patchFrame(g, pos, patch)!;
+    expect(f.n[1]).toBeLessThan(-0.99);
+  });
+
+  it('follows a patch lifted on edge', () => {
+    // Rotate the sheet 90° about the z axis: the normal points along -x.
+    const pos = new Float32Array(g.positions.length);
+    for (let v = 0; v < g.vertexCount; v++) {
+      pos[v * 3] = 0;
+      pos[v * 3 + 1] = g.positions[v * 3]!;
+      pos[v * 3 + 2] = g.positions[v * 3 + 2]!;
+    }
+    const f = patchFrame(g, pos, patch)!;
+    expect(f.n[0]).toBeCloseTo(-1, 6);
+  });
+
+  it('gives up on a patch crushed to a line', () => {
+    const pos = new Float32Array(g.positions);
+    for (let v = 0; v < g.vertexCount; v++) pos[v * 3 + 2] = 0;
+    expect(patchFrame(g, pos, patch)).toBeNull();
+  });
+});
+
+describe('separateLayers', () => {
+  it('keeps stack order and spreads layers at least a gap apart', () => {
+    expect(separateLayers([0.004, -0.001, 0.0045, -0.009], 0.003)).toEqual([
+      0.004, -0.003, 0.007, -0.009,
+    ]);
+  });
+
+  it('lifts a layer level with the grabbed one above it', () => {
+    expect(separateLayers([0], 0.003)).toEqual([0.003]);
   });
 });

@@ -44,6 +44,7 @@ export async function createGame(container: HTMLElement): Promise<Game> {
     dispatch: (cmd) => session.dispatch(cmd),
     handles: () => session.getView().handles,
     invertWheel: () => session.getView().save.settings.invertWheel,
+    showLiftGuide: () => session.getView().save.settings.showLiftGuide,
     bundle: () => session.currentBundle(),
   });
   // Folding assists are a play-test option for now: `?assists` shows the tuning panel.

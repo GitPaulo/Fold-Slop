@@ -8,5 +8,5 @@ https://github.com/user-attachments/assets/a489b918-3ee9-4de7-9ca5-2dba7f1f709d
 
 ### Slop meter
 
-- 8 prompts
-- 2h
+- 10 prompts
+- 3h

@@ -25,6 +25,7 @@ const SettingsSchema = z.object({
   reducedMotion: z.enum(['system', 'on', 'off']),
   showGuide: z.boolean(),
   quality: z.enum(['performance', 'balanced', 'quality']),
+  textures: z.enum(['low', 'high']),
   invertWheel: z.boolean(),
 });
 

@@ -77,6 +77,8 @@ export async function createGame(container: HTMLElement): Promise<Game> {
       audio.configure(s, v.phase === 'idle');
     stage.reducedMotion = reducedMotion();
     runtime.setQuality(s.quality);
+    runtime.setTextureQuality(s.textures);
+    stage.setTextureQuality(s.textures);
     const guideKey = (x: SessionView | null) =>
       x
         ? `${x.levelId}|${x.mode}|${x.save.settings.showGuide}|${x.phase === 'loading' || x.phase === 'idle'}`

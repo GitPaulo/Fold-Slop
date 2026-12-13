@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TABLE } from '../domain/table';
-import { woodTexture } from './textures';
+import { type TextureQuality, woodTexture } from './textures';
 
 export type FrameCallback = (dt: number, now: number) => void;
 
@@ -35,6 +35,8 @@ export class Stage {
   readonly renderer: THREE.WebGPURenderer;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(38, 1, 0.01, 30);
+  private readonly tableMat: THREE.MeshStandardMaterial;
+  private textureQuality: TextureQuality = 'high';
   private controls: OrbitControls | null = null;
   private readonly frameCallbacks = new Set<FrameCallback>();
   private readonly resizeObserver: ResizeObserver;
@@ -96,11 +98,9 @@ export class Stage {
     // Table: top surface at y = 0.
     const w = TABLE.maxX - TABLE.minX;
     const d = TABLE.maxZ - TABLE.minZ;
-    const wood = woodTexture();
-    const top = new THREE.Mesh(
-      new THREE.BoxGeometry(w, 0.04, d),
-      new THREE.MeshStandardMaterial({ map: wood, roughness: 0.62, metalness: 0 }),
-    );
+    this.tableMat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
+    this.applyWood();
+    const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.04, d), this.tableMat);
     top.position.y = -0.02;
     top.castShadow = true;
     top.receiveShadow = true;
@@ -170,6 +170,27 @@ export class Stage {
   /** True while the frame loop (simulation and rendering) runs. */
   get running(): boolean {
     return this.loopOn;
+  }
+
+  /** Table top texture detail; redraws the wood when it changes. */
+  setTextureQuality(q: TextureQuality) {
+    if (q === this.textureQuality) return;
+    this.textureQuality = q;
+    this.applyWood();
+    this.requestRender();
+  }
+
+  private applyWood() {
+    const m = this.tableMat;
+    m.map?.dispose();
+    m.roughnessMap?.dispose();
+    m.normalMap?.dispose();
+    const wood = woodTexture(this.textureQuality);
+    m.map = wood.map;
+    m.roughnessMap = wood.roughnessMap;
+    m.normalMap = wood.normalMap;
+    m.normalScale.set(0.5, 0.5);
+    m.needsUpdate = true;
   }
 
   /** Keep ticking input and the solver even when the canvas can retain its last frame. */

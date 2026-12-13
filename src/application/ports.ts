@@ -59,6 +59,8 @@ export interface Settings {
   readonly reducedMotion: 'system' | 'on' | 'off';
   readonly showGuide: boolean;
   readonly quality: 'performance' | 'balanced' | 'quality';
+  /** Cloth and table texture detail: high adds sheen and doubles the texture sizes. */
+  readonly textures: 'low' | 'high';
   readonly invertWheel: boolean;
 }
 
@@ -71,6 +73,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reducedMotion: 'system',
   showGuide: true,
   quality: 'balanced',
+  textures: 'high',
   invertWheel: false,
 };
 

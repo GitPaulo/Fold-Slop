@@ -9,7 +9,7 @@
  * - Async readbacks carry a generation id; stale results are discarded by the session.
  */
 import * as THREE from 'three/webgpu';
-import { attribute, materialColor, mix, uniform } from 'three/tsl';
+import { attribute, materialColor, mix, texture, uniform, uv } from 'three/tsl';
 import { createWorld } from 'nedo-web-sim';
 import type { ClothBody, GrabHandle, World, WorldOptions } from 'nedo-web-sim';
 import {
@@ -36,7 +36,14 @@ import { boundaryMask, pinchLayers } from '../domain/folding/pinch';
 import { TABLE, clampToReach } from '../domain/table';
 import type { Stage } from './Stage';
 import { PositionReadback } from './PositionReadback';
-import { garmentAlbedo, weaveNormal } from './textures';
+import {
+  DETAIL_SHADE_MAX,
+  FABRIC_LOOK,
+  WEAVE_REPEAT_M,
+  fabricMaps,
+  garmentAlbedo,
+  type TextureQuality,
+} from './textures';
 
 const SPAWN_HEIGHT = 0.004;
 /** Max handle target speed in m/s of simulated time, high above the table / skimming it. */
@@ -102,7 +109,7 @@ export class NedoClothRuntime implements ClothRuntime {
   private sync: ThreeSyncGroup | null = null;
   private readback: PositionReadback | null = null;
   readonly mesh: THREE.Mesh;
-  private readonly material: THREE.MeshStandardNodeMaterial;
+  private readonly material: THREE.MeshPhysicalNodeMaterial;
   private proxyPositions = new Float32Array(0);
   private readonly proxyGeometry = new THREE.BufferGeometry();
   private readonly proxy: THREE.Mesh;
@@ -131,12 +138,21 @@ export class NedoClothRuntime implements ClothRuntime {
   private tintKey = '';
   private readonly tintColor = uniform(new THREE.Color(GRAB_TINT[0]));
   private readonly tintStrength = uniform(0);
+  /** Fabric yarn detail (see textures.ts): shade, weft lift, roughness, tiled at the weave repeat. */
+  private readonly detail = texture(new THREE.Texture());
+  private readonly weaveRepeat = uniform(1);
+  private readonly liftColor = uniform(new THREE.Color('#ffffff'));
+  private textureQuality: TextureQuality = 'high';
 
   constructor(private readonly stage: Stage) {
-    this.material = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.9 });
-    // The cloth's own colour, blended toward the grab tint where a grab holds (see `previewGrab`).
+    this.material = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide, roughness: 1 });
+    // The cloth's own colour shaded by the yarn detail, then blended toward the grab tint where a
+    // grab holds (see `previewGrab`).
+    const det = this.detail.sample(uv().mul(this.weaveRepeat));
+    const yarn = mix(materialColor.rgb.mul(det.r.mul(DETAIL_SHADE_MAX)), this.liftColor, det.g);
     const w = attribute<'float'>('grabTint', 'float').mul(this.tintStrength);
-    this.material.colorNode = mix(materialColor, this.tintColor, w);
+    this.material.colorNode = mix(yarn, this.tintColor, w);
+    this.material.roughnessNode = det.b;
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
@@ -159,6 +175,48 @@ export class NedoClothRuntime implements ClothRuntime {
 
   setQuality(q: SolverQuality) {
     this.quality = q;
+  }
+
+  /** Texture detail for the cloth; redraws the current garment's textures when it changes. */
+  setTextureQuality(q: TextureQuality) {
+    if (q === this.textureQuality) return;
+    this.textureQuality = q;
+    if (this.bundle) {
+      this.applyTextures();
+      this.stage.requestRender();
+    }
+  }
+
+  /** Albedo, yarn maps and sheen for the loaded garment at the current texture quality. */
+  private applyTextures() {
+    if (!this.bundle) return;
+    const { geometry, fabric, manifest, colour } = this.bundle;
+    const look = FABRIC_LOOK[fabric.id];
+    const q = this.textureQuality;
+    this.material.map?.dispose();
+    this.material.normalMap?.dispose();
+    this.detail.value.dispose();
+    this.material.map = garmentAlbedo(manifest, geometry, colour, q);
+    const maps = fabricMaps(fabric, q);
+    const span = Math.max(
+      geometry.bounds.maxX - geometry.bounds.minX,
+      geometry.bounds.maxZ - geometry.bounds.minZ,
+    );
+    const repeat = span / WEAVE_REPEAT_M;
+    maps.normal.repeat.set(repeat, repeat);
+    this.material.normalMap = maps.normal;
+    this.material.normalScale.set(look.normalScale, look.normalScale);
+    this.detail.value = maps.detail;
+    this.weaveRepeat.value = repeat;
+    this.liftColor.value.set(look.lift);
+    // Sheen: a soft rim of light on the fibres, tinted from the cloth (off at low quality).
+    this.material.sheen = q === 'high' ? 1 : 0;
+    this.material.sheenColor
+      .set(colour.base)
+      .lerp(new THREE.Color('#ffffff'), 0.45)
+      .multiplyScalar(look.sheen);
+    this.material.sheenRoughness = look.sheenRoughness;
+    this.material.needsUpdate = true;
   }
 
   onFault(listener: (f: RuntimeFault) => void): () => void {
@@ -223,7 +281,7 @@ export class NedoClothRuntime implements ClothRuntime {
     const world = await this.ensureWorld();
     this.disposeBody();
     this.bundle = bundle;
-    const { geometry, fabric, manifest, colour } = bundle;
+    const { geometry, fabric, manifest } = bundle;
 
     // Spawn pose: rest sheet rotated/offset on the table, just above the surface.
     const yaw = (spawn.yawDeg * Math.PI) / 180;
@@ -272,19 +330,7 @@ export class NedoClothRuntime implements ClothRuntime {
     geom.computeVertexNormals();
     this.mesh.geometry.dispose();
     this.mesh.geometry = geom;
-    this.material.map?.dispose();
-    this.material.normalMap?.dispose();
-    this.material.map = garmentAlbedo(manifest, geometry, colour);
-    const normal = weaveNormal(fabric);
-    const span = Math.max(
-      geometry.bounds.maxX - geometry.bounds.minX,
-      geometry.bounds.maxZ - geometry.bounds.minZ,
-    );
-    normal.repeat.set(span / 0.08, span / 0.08);
-    this.material.normalMap = normal;
-    this.material.normalScale.set(0.6, 0.6);
-    this.material.roughness = fabric.roughness;
-    this.material.needsUpdate = true;
+    this.applyTextures();
     this.mesh.visible = true;
 
     this.binding = createThreeBinding({
@@ -605,6 +651,7 @@ export class NedoClothRuntime implements ClothRuntime {
     this.mesh.geometry.dispose();
     this.material.map?.dispose();
     this.material.normalMap?.dispose();
+    this.detail.value.dispose();
     this.material.dispose();
     this.faultListeners.clear();
   }

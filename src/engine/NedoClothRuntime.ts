@@ -51,9 +51,10 @@ const HANDLE_SPEED = 1.1;
 const HANDLE_SPEED_LOW = 0.45;
 /** Below this height above the table the hand drags cloth across other layers. */
 const LOW_HANDLE_Y = 0.035;
-const PIN_HEIGHT = 0.003;
 /** Pins hold the cloth where it lies, up to this high above the table (a folded stack). */
 const PIN_MAX_HEIGHT = 0.03;
+/** A pin through a stacked edge also pins the layers within this reach of it (m). */
+const PIN_REACH = 0.018;
 /** A hand at a stacked edge holds at most this many layers (domain/folding/pinch.ts). */
 const PINCH_LAYERS = 4;
 const PINCH_DEPTH = 0.03;
@@ -81,8 +82,11 @@ const GRAB_TINT = [0xee7d50, 0xe0562b, 0xb63a17, 0x7a2510];
 const TINT_HOVER = 0.7;
 const TINT_HELD = 0.85;
 
+/** What holds one point of cloth: a soft grab (the hand) or a hard pin. */
+type Hold = Pick<GrabHandle, 'setTarget' | 'release'>;
+
 interface Handle {
-  grab: GrabHandle;
+  grab: Hold;
   vertex: number;
   current: THREE.Vector3;
   desired: THREE.Vector3;
@@ -91,7 +95,7 @@ interface Handle {
    * patch's own frame (along its two tangents and its normal), so the stack keeps its order as
    * the fold turns it over.
    */
-  layers: { grab: GrabHandle; local: THREE.Vector3 }[];
+  layers: { grab: Hold; local: THREE.Vector3 }[];
   /** The grabbed patch (flat-pattern neighbours) whose frame carries the pinched layers. */
   patch: number[];
   /** Smoothed frame of the grabbed patch: tangent, normal, tangent. */
@@ -162,6 +166,8 @@ export class NedoClothRuntime implements ClothRuntime {
   /** Vertices where a pinch can reach under the layers, for `bundle`. */
   private pinchEdge: { bundle: LevelBundle; edge: Uint8Array } | null = null;
   private readonly handles = new Map<HandleId, Handle>();
+  /** How many pins hold each pinned vertex (two pins can share one), so release unpins last. */
+  private readonly pinCount = new Map<number, number>();
   private readonly faultListeners = new Set<(f: RuntimeFault) => void>();
   private readonly raycaster = new THREE.Raycaster();
   private lastHit: { vertex: number; point: THREE.Vector3 } | null = null;
@@ -393,18 +399,22 @@ export class NedoClothRuntime implements ClothRuntime {
       this.proxyPositions[vertex * 3 + 2]!,
     );
     const isPin = id !== 'hand';
+    if (isPin) {
+      this.pinAt(id, vertex, at);
+      return;
+    }
     // Force cap scales with garment weight so heavy towels can still be lifted.
     const mass = this.bundle.geometry.area * this.bundle.fabric.density;
-    const maxForce = isPin ? 2.5 : Math.min(6, Math.max(1.2, mass * 9.81 * 2.5));
-    const radius = isPin ? 0.018 : this.bundle.manifest.grabRadius;
+    const maxForce = Math.min(6, Math.max(1.2, mass * 9.81 * 2.5));
+    const radius = this.bundle.manifest.grabRadius;
     const options = {
-      stiffness: isPin ? 600 : 220 * (maxForce / 1.2),
+      stiffness: 220 * (maxForce / 1.2),
       maxForce,
       damping: 0.6,
       radius,
     };
     const grab = this.body.grab(vertex, [at.x, at.y, at.z], options);
-    const others = this.heldWith(vertex, radius, isPin);
+    const others = this.heldWith(vertex, radius, false);
     const geometry = this.bundle.geometry;
     const patch = patchVertices(geometry, vertex, Math.max(radius, 1.6 * geometry.edgeLength));
     const f = patchFrame(geometry, this.proxyPositions, patch);
@@ -430,10 +440,6 @@ export class NedoClothRuntime implements ClothRuntime {
     }));
     const reach = clampToReach(target[0], target[1], target[2]);
     const desired = reach ? new THREE.Vector3(...reach) : at.clone();
-    // Hold the cloth where it lies. Pulling a pinned upper layer down to the table drags it
-    // into the layers below, and the pin and the contact barrier then fight (the cloth shakes).
-    if (isPin)
-      desired.y = THREE.MathUtils.clamp(at.y, TABLE.topY + PIN_HEIGHT, TABLE.topY + PIN_MAX_HEIGHT);
     const anchors = [vertex, ...others];
     const handle: Handle = {
       grab,
@@ -443,7 +449,7 @@ export class NedoClothRuntime implements ClothRuntime {
       layers,
       patch,
       frame,
-      heldDistance: isPin ? null : restDistanceTo(geometry, anchors),
+      heldDistance: restDistanceTo(geometry, anchors),
       floor: -Infinity,
       anchors,
       layerCount: 1 + this.pinch(vertex, radius).length,
@@ -451,6 +457,53 @@ export class NedoClothRuntime implements ClothRuntime {
     this.handles.set(id, handle);
     // Place the layers in the frame now, so their grabs start where the frame says.
     this.place(handle);
+  }
+
+  /**
+   * Pin the cloth at `vertex` exactly where it lies, and the other layers pinched there where
+   * each of them lies. A pin is a hard constraint, not a spring: placing it moves nothing, and
+   * pulling the cloth stretches the cloth around it instead of dragging the pin along.
+   */
+  private pinAt(id: HandleId, vertex: number, at: THREE.Vector3) {
+    const body = this.body;
+    if (!body) return;
+    const p = this.proxyPositions;
+    const hold = (v: number): Hold => {
+      // Pin at the vertex's exact current position, captured on the GPU (the CPU copy lags a
+      // frame or two). Cloth carried in the air comes down to the top of a tall stack at most.
+      const top = TABLE.topY + PIN_MAX_HEIGHT;
+      if (p[v * 3 + 1]! > top)
+        body.pinVertex(v, [p[v * 3]!, top, p[v * 3 + 2]!], { teleport: true });
+      else body.pinVertex(v);
+      this.pinCount.set(v, (this.pinCount.get(v) ?? 0) + 1);
+      return {
+        setTarget: (t) => body.setPinTargets([v], Float32Array.from(t), { teleport: true }),
+        release: () => {
+          const n = (this.pinCount.get(v) ?? 1) - 1;
+          if (n > 0) return void this.pinCount.set(v, n);
+          this.pinCount.delete(v);
+          if (!body.isDisposed) body.unpinVertex(v);
+        },
+      };
+    };
+    const others = this.heldWith(vertex, PIN_REACH, true);
+    const here = at.clone();
+    here.y = Math.min(here.y, TABLE.topY + PIN_MAX_HEIGHT);
+    this.handles.set(id, {
+      grab: hold(vertex),
+      vertex,
+      current: here,
+      desired: here.clone(),
+      layers: others.map((v) => ({ grab: hold(v), local: new THREE.Vector3() })),
+      patch: [],
+      frame: [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1)],
+      heldDistance: null,
+      floor: -Infinity,
+      anchors: [vertex, ...others],
+      layerCount: 1 + others.length,
+    });
+    // A pin changes no target the sleeping solver watches: wake it so the pin takes hold.
+    body.wake();
   }
 
   /** The hand has reached where it was sent (lifted over any cloth in the way). */
@@ -601,7 +654,8 @@ export class NedoClothRuntime implements ClothRuntime {
 
   moveHandle(id: HandleId, target: Vec3): void {
     const h = this.handles.get(id);
-    if (!h) return;
+    // Pins stay exactly where they were put.
+    if (!h || !h.heldDistance) return;
     const reach = clampToReach(target[0], target[1], target[2]);
     if (reach) h.desired.set(...reach);
   }

@@ -16,7 +16,11 @@ The [cloth runtime](../../src/engine/NedoClothRuntime.ts) configures the solver 
 All presets use automatic precision (f16 where supported), a 16 mm query radius,
 a 20 mm rest exclusion radius and the default 2 mm barrier radius.
 
-Hands and pins grab a patch of cloth with a force limit. Targets move at up to 1.1 m/s
+The hand grabs a patch of cloth with a force limit. Pins are hard solver pins on the touched
+vertex (and on the layers stacked under it at an edge), fixed exactly where the cloth lies: placing
+one moves nothing, and pulling stretches the cloth around it rather than dragging it along. They
+used to be stiff, force-capped grabs. Those pulled the cloth to the click point and up off the
+table when placed, and slid once a pull passed 2.5 N. Hand targets move at up to 1.1 m/s
 in simulation time. Within 3.5 cm of the table the limit falls to 0.45 m/s. The world runs with
 `kinematicInterpolation`, so each frame's target motion is spread evenly over its substeps.
 

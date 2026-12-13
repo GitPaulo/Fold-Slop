@@ -133,6 +133,18 @@ export function SettingsModal({ opened, onClose }: { opened: boolean; onClose: (
         <p className={styles.note}>
           Quality changes apply to the next garment. Precise needs a strong GPU.
         </p>
+        <div className={styles.row}>
+          <span>Texture detail</span>
+          <SegmentedControl
+            aria-label="Texture detail"
+            value={s.textures}
+            onChange={(v) => set({ textures: v as Settings['textures'] })}
+            data={[
+              { value: 'low', label: 'Low' },
+              { value: 'high', label: 'High' },
+            ]}
+          />
+        </div>
         <Group className={styles.divider} justify="space-between">
           {confirmReset ? (
             <>

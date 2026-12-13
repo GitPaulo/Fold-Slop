@@ -89,7 +89,20 @@ export class SmoothClothSurface {
     const normals = new Float32Array(s.vertexCount * 3);
     for (let i = 1; i < normals.length; i += 3) normals[i] = 1;
     g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-    const uvs = spreadToSurface(s, geometry.uvs, 2, new Float32Array(s.vertexCount * 2));
+    // UVs through the same stencils as the drawn position (UVs are affine in the flat pattern),
+    // so at rest every texel sits exactly where the coarse sheet put it. Midpoint UVs on smoothed
+    // positions shifted the texture by a millimetre or two and made straight trim lines wiggle.
+    const coarseUv = new Float32Array(geometry.vertexCount * 3);
+    for (let v = 0; v < geometry.vertexCount; v++) {
+      coarseUv[v * 3] = geometry.uvs[v * 2]!;
+      coarseUv[v * 3 + 2] = geometry.uvs[v * 2 + 1]!;
+    }
+    const limitUv = evaluateRenderSurface(s, coarseUv);
+    const uvs = new Float32Array(s.vertexCount * 2);
+    for (let v = 0; v < s.vertexCount; v++) {
+      uvs[v * 2] = limitUv[v * 3]!;
+      uvs[v * 2 + 1] = limitUv[v * 3 + 2]!;
+    }
     g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     g.setAttribute('stencil', new THREE.BufferAttribute(s.ranges, 2));
     this.tintAttr = new THREE.BufferAttribute(new Float32Array(s.vertexCount), 1);

@@ -1,5 +1,8 @@
 .button {
   position: relative;
+  /* No double-tap zoom delay or grey tap flash on touch screens. */
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -158,6 +161,24 @@
 
 .onDark:hover:not(:disabled) {
   background: var(--fs-on-dark-hover);
+}
+
+/* Icon only on small screens. The label is clipped, not removed, so it is still the name. */
+@media (max-width: 600px) {
+  .compact {
+    min-width: 48px;
+    min-height: 48px;
+    padding: 0 12px;
+  }
+  .compact .text,
+  .compact .trailing {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 /* --- sizes --------------------------------------------------------------------- */

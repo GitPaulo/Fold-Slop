@@ -4,9 +4,12 @@
  * (or what the hand is doing) and the actions, with Done folding as the main one.
  *
  * HUD buttons keep focus on the table (`keepFocus`), so Space still grabs after a click.
+ *
+ * On touch screens the legend becomes lift and pin buttons: a finger can't scroll a wheel or
+ * right-click. On phones the corner buttons shrink to icons and the bar stacks.
  */
 import { useEffect, useState } from 'react';
-import { LIFT } from '../../engine/InputController';
+import { LIFT, type HandView } from '../../engine/InputController';
 import { useGame, useHandView, useSessionView } from '../GameContext';
 import { useUi } from '../UiContext';
 import { useHoldKey } from '../useHoldKey';
@@ -29,7 +32,7 @@ export function Hud() {
   const { session } = game;
   const view = useSessionView();
   const hand = useHandView();
-  const { openHelp } = useUi();
+  const { openHelp, touch } = useUi();
   const [orbit, setOrbit] = useState(game.stage.orbiting);
   const bundle = session.currentBundle();
   const target = bundle?.targets[0];
@@ -86,6 +89,7 @@ export function Hud() {
           onClick={() => session.pause()}
           disabled={!folding}
           keyHint="Esc"
+          compact
         >
           Pause
         </Button>
@@ -98,6 +102,7 @@ export function Hud() {
           title={holdingAny && !orbit ? 'Let go of the cloth first' : undefined}
           onClick={toggleLook}
           keyHint="C"
+          compact
         >
           Look around
         </Button>
@@ -138,19 +143,28 @@ export function Hud() {
       )}
 
       <div className={styles.bar}>
+        {/* In the bar so phones can stack it above the controls; elsewhere it floats left. */}
+        <TutorialCard />
         {settling ? (
           <Settling />
         ) : (
           <>
-            <div className={styles.status} aria-live="polite">
-              {orbit ? (
-                <strong>Drag to rotate. Turn off Look around to fold.</strong>
-              ) : hand.holding ? (
-                <Holding lift={hand.lift} pins={hand.pins} keyboard={hand.keyboard} />
-              ) : (
-                <Legend pins={hand.pins} />
-              )}
-            </div>
+            {touch && !orbit ? (
+              <TouchControls hand={hand} enabled={folding} />
+            ) : (
+              <div className={styles.status} aria-live="polite">
+                {orbit ? (
+                  <strong>
+                    {touch ? 'Drag to turn, pinch to zoom.' : 'Drag to rotate.'} Turn off Look
+                    around to fold.
+                  </strong>
+                ) : hand.holding ? (
+                  <Holding lift={hand.lift} pins={hand.pins} keyboard={hand.keyboard} />
+                ) : (
+                  <Legend pins={hand.pins} />
+                )}
+              </div>
+            )}
             <div className={styles.actions}>
               {view.mode === 'practice' && (
                 <Button
@@ -188,8 +202,6 @@ export function Hud() {
           </>
         )}
       </div>
-
-      <TutorialCard />
     </>
   );
 }
@@ -241,6 +253,96 @@ function Holding({ lift, pins, keyboard }: { lift: number; pins: number; keyboar
         <strong>Holding.</strong> {keyboard ? 'Press Space to release.' : 'Let go to lay it down.'}
       </p>
       {pins > 0 && <span className={styles.pins}>Pins {pins} of 2</span>}
+    </div>
+  );
+}
+
+/**
+ * Touch controls in place of the legend: pin mode and lift. Lift buttons work while held (and
+ * a second finger sliding on the table does the same). Pointer handlers rather than click, so a
+ * second finger can press them while the first one carries the cloth.
+ */
+function TouchControls({ hand, enabled }: { hand: HandView; enabled: boolean }) {
+  const { input } = useGame();
+  const share = Math.min(1, Math.max(0, (hand.lift - LIFT.min) / (LIFT.max - LIFT.min)));
+  const canLift = enabled && hand.holding;
+  const liftButton = (dir: -1 | 1) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      // A tap is one step; holding keeps going.
+      input.nudgeLift(dir);
+      input.setLiftRate(dir);
+    },
+    onPointerUp: () => input.setLiftRate(0),
+    onPointerCancel: () => input.setLiftRate(0),
+    onLostPointerCapture: () => input.setLiftRate(0),
+    // Keyboard and switch access: a click with no pointer behind it is one step.
+    onClick: (e: React.MouseEvent) => {
+      if (e.detail === 0) input.nudgeLift(dir);
+    },
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  });
+
+  return (
+    <div className={`${styles.status} ${styles.touch}`}>
+      <p className={styles.touchText} aria-live="polite">
+        {hand.pinMode ? (
+          'Tap the cloth to pin it, or tap a pin to take it out.'
+        ) : hand.holding ? (
+          <>
+            <strong>Holding.</strong> Lift with the arrows or slide a second finger up. Let go to
+            lay it down.
+          </>
+        ) : (
+          'Touch and drag the cloth to fold it.'
+        )}
+      </p>
+      <div className={styles.touchButtons}>
+        <Button
+          variant="chip"
+          keepFocus
+          icon={<Icon name="pin" size={20} />}
+          aria-pressed={hand.pinMode}
+          disabled={!enabled}
+          onClick={() => input.setPinMode(!hand.pinMode)}
+          sublabel={hand.pins > 0 ? `${hand.pins} of 2` : undefined}
+          className={styles.pinButton}
+        >
+          Pin
+        </Button>
+        <div className={styles.liftGroup} role="group" aria-label="Lift">
+          <Button
+            variant="chip"
+            keepFocus
+            aria-label="Lower"
+            disabled={!canLift}
+            className={styles.liftButton}
+            {...liftButton(-1)}
+          >
+            <Icon name="down" size={22} />
+          </Button>
+          <div
+            className={styles.gauge}
+            role="meter"
+            aria-label="Lift"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(share * 100)}
+          >
+            <span style={{ transform: `scaleY(${share})` }} />
+          </div>
+          <Button
+            variant="chip"
+            keepFocus
+            aria-label="Lift higher"
+            disabled={!canLift}
+            className={styles.liftButton}
+            {...liftButton(1)}
+          >
+            <Icon name="up" size={22} />
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }

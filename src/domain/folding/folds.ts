@@ -21,6 +21,8 @@ export interface CompiledStep {
   readonly b: Vec2;
   /** Vertices moved by this step. */
   readonly movedCount: number;
+  /** How far the moving side reaches from the fold line before the fold (m): the flap's size. */
+  readonly depth: number;
   /** Stacking pairs created by this step: `upper[k]` must end above `lower[k]`. */
   readonly upper: Uint32Array;
   readonly lower: Uint32Array;
@@ -30,6 +32,12 @@ export interface FoldTarget {
   readonly profileId: string;
   readonly profileName: string;
   readonly variant: string;
+  /**
+   * For each step of this target, the index of the profile step it performs. Identity for the
+   * authored order; a permutation for a reordered variant (same folded shape, steps done in a
+   * different order, so the layers stack differently).
+   */
+  readonly order: readonly number[];
   /** Target positions [x, y, z]*; y is a schematic layer height (ordering only). */
   readonly positions: Float32Array;
   readonly layers: Int32Array;
@@ -105,6 +113,7 @@ export function applyFolds(
   steps: readonly FoldStep[],
   variant: string,
   thickness: number,
+  order: readonly number[] = steps.map((_, i) => i),
 ): FoldTarget {
   const n = geometry.vertexCount;
   const pos = Float32Array.from(geometry.positions);
@@ -129,6 +138,7 @@ export function applyFolds(
 
     const moved = new Uint8Array(n);
     let movedCount = 0;
+    let depth = 0;
     const inCrease = new Uint8Array(n);
     for (let i = 0; i < n; i++) {
       const x = pos[i * 3]!;
@@ -141,6 +151,7 @@ export function applyFolds(
       if (s > 0) {
         moved[i] = 1;
         movedCount++;
+        depth = Math.max(depth, s);
         pos[i * 3] = x - 2 * s * nx;
         pos[i * 3 + 2] = z - 2 * s * nz;
         layers[i] = 2 * H - 1 - layers[i]!;
@@ -184,6 +195,7 @@ export function applyFolds(
       a,
       b,
       movedCount,
+      depth,
       upper: new Uint32Array(up),
       lower: new Uint32Array(lo),
     });
@@ -209,6 +221,7 @@ export function applyFolds(
     profileId: profile.id,
     profileName: profile.name,
     variant,
+    order,
     positions: pos,
     layers,
     localLayers,
@@ -220,7 +233,61 @@ export function applyFolds(
   };
 }
 
-/** All distinct symmetric variants of a profile (identity first). */
+/** Final xz of the rest mesh after `steps` (no layers): a cheap check for equal fold shapes. */
+function foldedXZ(rest: Float32Array, steps: readonly FoldStep[]): Float32Array {
+  const pos = Float32Array.from(rest);
+  for (const { a, b } of steps) {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const nx = -(b[1] - a[1]) / len;
+    const nz = (b[0] - a[0]) / len;
+    for (let i = 0; i < pos.length; i += 3) {
+      const s = sideOf(a, b, pos[i]!, pos[i + 2]!) / len;
+      if (s > 0) {
+        pos[i] = pos[i]! - 2 * s * nx;
+        pos[i + 2] = pos[i + 2]! - 2 * s * nz;
+      }
+    }
+  }
+  return pos;
+}
+
+function permutations(n: number): number[][] {
+  if (n <= 1) return [[0]];
+  const out: number[][] = [];
+  for (const p of permutations(n - 1))
+    for (let k = 0; k <= p.length; k++) out.push([...p.slice(0, k), n - 1, ...p.slice(k)]);
+  return out;
+}
+
+/** Profiles longer than this only get their authored order (n! orders to check). */
+const MAX_REORDER_STEPS = 5;
+
+/**
+ * Step orders, other than the authored one, that fold the garment into exactly the same shape:
+ * folds that do not overlap or that cross at right angles can be done either way round. Only
+ * the layer order differs, so a player who folds up first and in half second still made the fold.
+ */
+export function equivalentOrders(
+  geometry: GarmentGeometry,
+  steps: readonly FoldStep[],
+): number[][] {
+  if (steps.length < 2 || steps.length > MAX_REORDER_STEPS) return [];
+  const want = foldedXZ(geometry.positions, steps);
+  return permutations(steps.length).filter((p) => {
+    if (p.every((v, i) => v === i)) return false;
+    const got = foldedXZ(
+      geometry.positions,
+      p.map((i) => steps[i]!),
+    );
+    for (let i = 0; i < got.length; i++) if (Math.abs(got[i]! - want[i]!) > 1e-4) return false;
+    return true;
+  });
+}
+
+/**
+ * All distinct symmetric variants of a profile (identity first), followed by the variants that
+ * perform the same folds in a different order (see `equivalentOrders`).
+ */
 export function compileProfile(
   geometry: GarmentGeometry,
   profile: FoldProfile,
@@ -228,21 +295,35 @@ export function compileProfile(
   thickness: number,
 ): FoldTarget[] {
   const out: FoldTarget[] = [];
-  for (const { name, m } of symmetryGroup(symmetries)) {
-    const steps = conjugateSteps(profile.steps, m);
-    const partials: FoldTarget[] = [];
-    for (let k = 1; k < steps.length; k++)
-      partials.push(applyFolds(geometry, profile, steps.slice(0, k), name, thickness));
-    const t = { ...applyFolds(geometry, profile, steps, name, thickness), partials };
-    const dup = out.some((o) => {
-      for (let i = 0; i < o.positions.length; i++)
-        if (Math.abs(o.positions[i]! - t.positions[i]!) > 1e-5) return false;
-      return true;
-    });
-    if (!dup) out.push(t);
+  const authored = profile.steps.map((_, i) => i);
+  const orders = [authored, ...equivalentOrders(geometry, profile.steps)];
+  for (const order of orders) {
+    const reordered = order !== authored;
+    for (const { name, m } of symmetryGroup(symmetries)) {
+      const steps = conjugateSteps(
+        order.map((i) => profile.steps[i]!),
+        m,
+      );
+      const variant = reordered ? `${name}·order ${order.map((i) => i + 1).join('')}` : name;
+      const partials: FoldTarget[] = [];
+      for (let k = 1; k < steps.length; k++)
+        partials.push(
+          applyFolds(geometry, profile, steps.slice(0, k), variant, thickness, order.slice(0, k)),
+        );
+      const t = { ...applyFolds(geometry, profile, steps, variant, thickness, order), partials };
+      const dup = out.some((o) => {
+        for (let i = 0; i < o.positions.length; i++)
+          if (Math.abs(o.positions[i]! - t.positions[i]!) > 1e-5) return false;
+        return true;
+      });
+      if (!dup) out.push(t);
+    }
   }
   return out;
 }
+
+/** Whether a target performs its profile's steps in a different order from the authored one. */
+export const isReordered = (t: FoldTarget) => t.order.some((v, i) => v !== i);
 
 /**
  * Compact global layer indices to local ranks: a vertex's local layer is the number of distinct

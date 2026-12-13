@@ -39,6 +39,20 @@ const PATHS = {
   ),
   check: <path d="m4.5 10.5 3.5 3.5 7.5-8" strokeWidth="2.4" />,
   undo: <path d="M7 5 3.5 8.5 7 12M4 8.5h8a4.5 4.5 0 0 1 0 9H9" />,
+  up: <path d="M10 16.5v-13M4.5 9 10 3.5 15.5 9" strokeWidth="2.2" />,
+  down: <path d="M10 3.5v13M4.5 11l5.5 5.5 5.5-5.5" strokeWidth="2.2" />,
+  pin: (
+    <>
+      <path d="M10.4 9.6 3.5 16.5" strokeWidth="2" />
+      <circle cx="12.6" cy="7.4" r="3.6" fill="var(--fs-accent)" stroke="none" />
+    </>
+  ),
+  touch: (
+    <>
+      <circle cx="10" cy="10" r="7" strokeDasharray="2.2 2.4" />
+      <circle cx="10" cy="10" r="3" fill="var(--fs-accent)" stroke="none" />
+    </>
+  ),
   mouseLeft: (
     <>
       <rect x="5" y="2" width="10" height="16" rx="5" />

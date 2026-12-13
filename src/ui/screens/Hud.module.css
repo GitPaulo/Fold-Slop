@@ -311,3 +311,104 @@
     flex-wrap: wrap;
   }
 }
+
+/* --- touch controls (in place of the legend) ------------------------------------ */
+.touch {
+  gap: 14px;
+  padding: 8px 8px 8px 16px;
+}
+
+.touchText {
+  margin: 0;
+  max-width: 36ch;
+  line-height: 1.3;
+}
+
+.touchButtons {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.liftGroup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Thumb-sized: at least 48 px, and the lift pair a little more since it is held. */
+.liftButton {
+  min-width: 52px;
+  min-height: 52px;
+  padding: 0;
+}
+
+.pinButton {
+  min-height: 52px;
+}
+
+/* --- phones -------------------------------------------------------------------- */
+@media (max-width: 600px) {
+  .topLeft {
+    flex-direction: row;
+  }
+  .topRight {
+    top: calc(var(--fs-edge) + 58px);
+  }
+  .goal {
+    max-width: calc(100vw - 148px);
+  }
+  .bar {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+  }
+  .status {
+    min-height: 0;
+  }
+  /* The message gets the full width on its own line; the buttons sit under it. */
+  .touch {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px 8px;
+    padding: 8px;
+  }
+  .touchText {
+    flex: 1 1 100%;
+    max-width: none;
+    padding: 0 4px;
+    font-size: 15px;
+  }
+  .touchButtons {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .actions {
+    flex-wrap: nowrap;
+    margin-left: 0;
+  }
+  /* Done folding takes the rest of the row: the easiest target, under the right thumb. */
+  .actions > :last-child {
+    flex: 1;
+  }
+}
+
+/* Phones on their side: little height, so keep the bar to one row and the goal small. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .goalSteps {
+    font-size: 12px;
+  }
+  .status {
+    min-height: 0;
+    padding-block: 6px;
+  }
+  .touchText {
+    font-size: 14px;
+    max-width: 24ch;
+  }
+  .actions button[class*='lg'] {
+    min-height: 52px;
+    font-size: 17px;
+  }
+}

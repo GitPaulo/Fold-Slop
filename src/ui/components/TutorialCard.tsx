@@ -3,12 +3,14 @@
  * action (grab, release, submit) advance by themselves; the others have a "Got it" button.
  */
 import { useGame, useSessionView } from '../GameContext';
+import { useUi } from '../UiContext';
 import { Button } from './Button';
 import styles from './TutorialCard.module.css';
 
 export function TutorialCard() {
   const { session } = useGame();
   const view = useSessionView();
+  const { touch } = useUi();
   const steps = session.currentBundle()?.level.tutorial;
   const i = view.tutorialStep;
   const step = steps && i !== null ? steps[i] : undefined;
@@ -33,14 +35,19 @@ export function TutorialCard() {
       {/* Re-keyed per step so screen readers announce each new instruction. */}
       <div key={i} role="status" aria-live="polite" className={styles.body}>
         <h3 className={styles.title}>{step.title}</h3>
-        <p className={styles.text}>{step.body}</p>
+        <p className={styles.text}>{(touch && step.touchBody) || step.body}</p>
       </div>
       <div className={styles.foot}>
-        <Button variant="quiet" keepFocus onClick={skip}>
+        <Button variant="quiet" keepFocus onClick={skip} className={styles.skip}>
           Skip lesson
         </Button>
         {manual && (
-          <Button variant="primary" keepFocus onClick={() => session.tutorialNext()}>
+          <Button
+            variant="primary"
+            keepFocus
+            onClick={() => session.tutorialNext()}
+            className={styles.next}
+          >
             Got it
           </Button>
         )}

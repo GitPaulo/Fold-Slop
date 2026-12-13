@@ -13,8 +13,9 @@
  * - Landing marker: a ring where the grabbed point belongs (the input controller).
  */
 import type { GarmentGeometry } from '../garment/mesh';
-import type { FoldTarget } from './folds';
-import { fitRigid2D } from '../scoring/geometry';
+import { isReordered, type FoldTarget } from './folds';
+import { stepReach } from '../scoring/evaluate';
+import { fitRobust2D } from '../scoring/geometry';
 import { fitSubset, stepFrames, toWorld } from './planner';
 
 export interface AssistSettings {
@@ -43,8 +44,13 @@ export const RECOMMENDED_PRESET: AssistPreset = 'gentle';
 
 /** Height of the rail's arc relative to its radius. A full half circle drags the crease along. */
 export const RAIL_ARC = 0.5;
-/** A step counts as done when its moved cloth is on average this close to where it belongs. */
-const STEP_DONE = 0.05;
+/** A state matches when the whole cloth is on average this close to where it belongs (m). */
+const STATE_MATCH = 0.05;
+/**
+ * A step counts as done when the cloth it moves is on average within this fraction of the
+ * scorer's reach for that step: about where the scorer starts calling the step folded.
+ */
+const STEP_DONE = 0.75;
 /** Below this distance from the fold line a grab is not a carry across it. */
 const MIN_RAIL_RADIUS = 0.02;
 
@@ -67,44 +73,104 @@ export interface FoldAim {
   readonly base: number;
 }
 
+/** Expected positions after the first `k` steps (k >= 1). */
+const after = (target: FoldTarget, k: number) =>
+  (k === target.steps.length ? target : target.partials[k - 1]!).positions;
+
+/**
+ * How many leading steps of `target` are on the table: the largest k such that the cloth matches
+ * the state after k steps, overall and for the cloth each of those steps moved. The per-step check
+ * matters for small flaps: a sleeve is a tenth of a shirt, so an unfolded sleeve barely moves the
+ * overall average. `actual` holds world positions; only x and z count.
+ */
+export function stepsDone(geometry: GarmentGeometry, target: FoldTarget, actual: Float32Array) {
+  const n = geometry.vertexCount;
+  const dist = new Float64Array(n);
+  for (let k = target.steps.length; k >= 1; k--) {
+    const post = after(target, k);
+    const fit = fitRobust2D(post, actual);
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      const [x, z] = toWorld(fit, post[i * 3]!, post[i * 3 + 2]!);
+      dist[i] = Math.hypot(actual[i * 3]! - x, actual[i * 3 + 2]! - z);
+      sum += dist[i]!;
+    }
+    if (sum / n > STATE_MATCH) continue;
+    let ok = true;
+    for (let j = 0; j < k && ok; j++) {
+      const pre = j === 0 ? geometry.positions : after(target, j);
+      const postJ = after(target, j + 1);
+      let moved = 0;
+      let off = 0;
+      for (let i = 0; i < n; i++) {
+        const dx = postJ[i * 3]! - pre[i * 3]!;
+        const dz = postJ[i * 3 + 2]! - pre[i * 3 + 2]!;
+        if (dx * dx + dz * dz <= 1e-5) continue;
+        moved++;
+        off += dist[i]!;
+      }
+      if (moved && off / moved > STEP_DONE * stepReach(target.steps[j]!)) ok = false;
+    }
+    if (ok) return k;
+  }
+  return 0;
+}
+
 /**
  * The first step whose result is not on the table yet, or null when all are done: the step after
- * the furthest-folded state the cloth matches. `actual` holds world positions; only x and z count.
+ * the furthest-folded state the cloth matches.
  */
 export function currentStep(
   geometry: GarmentGeometry,
   target: FoldTarget,
   actual: Float32Array,
 ): number | null {
-  const n = geometry.vertexCount;
-  for (let k = target.steps.length - 1; k >= 0; k--) {
-    // Only the expected positions matter here. Build movement and exposure masks
-    // once, for the step aimGrab actually selects.
-    const post = (k === target.steps.length - 1 ? target : target.partials[k]!).positions;
-    const fit = fitRigid2D(post, actual);
-    let sum = 0;
-    for (let i = 0; i < n; i++) {
-      const [x, z] = toWorld(fit, post[i * 3]!, post[i * 3 + 2]!);
-      sum += Math.hypot(actual[i * 3]! - x, actual[i * 3 + 2]! - z);
-    }
-    if (sum / n <= STEP_DONE) return k + 1 < target.steps.length ? k + 1 : null;
-  }
-  return 0;
+  const done = stepsDone(geometry, target, actual);
+  return done < target.steps.length ? done : null;
 }
 
 /**
- * Aim a grab of `vertex`: the current step, and where that vertex lands in it. Null when every
- * step is done, or the vertex is not part of what the current step moves.
+ * Aim a grab of `vertex`: the current step, and where that vertex lands in it. Every permitted
+ * target is considered (mirrored, rotated and reordered variants too), so the assists follow the
+ * fold the player is making rather than one fixed way of making it:
+ *  - only the targets the cloth has progressed furthest along count;
+ *  - of those, only ones whose next step moves the grabbed point;
+ *  - the authored step order is preferred, then the fold that carries the grabbed point
+ *    farthest, which is the fold the player is reaching for.
+ * Null when every step is done, or the grabbed point is not part of any next step.
  */
 export function aimGrab(
   geometry: GarmentGeometry,
-  target: FoldTarget,
+  targets: readonly FoldTarget[],
   actual: Float32Array,
   vertex: number,
 ): FoldAim | null {
   if (vertex < 0 || vertex >= geometry.vertexCount) return null;
-  const step = currentStep(geometry, target, actual);
-  if (step === null) return null;
+  const progress = targets.map((t) => stepsDone(geometry, t, actual));
+  const most = Math.max(...progress);
+  let best: FoldAim | null = null;
+  let bestKey = -Infinity;
+  targets.forEach((target, ti) => {
+    if (progress[ti] !== most) return;
+    const aim = aimStep(geometry, target, actual, vertex, most);
+    if (!aim) return;
+    const key = (isReordered(target) ? 0 : 1000) + aim.radius;
+    if (key > bestKey + 1e-6) {
+      bestKey = key;
+      best = aim;
+    }
+  });
+  return best;
+}
+
+function aimStep(
+  geometry: GarmentGeometry,
+  target: FoldTarget,
+  actual: Float32Array,
+  vertex: number,
+  step: number,
+): FoldAim | null {
+  if (step >= target.steps.length) return null;
   const f = stepFrames(geometry, target, step);
   if (!f.moved[vertex]) return null;
   const fit = fitSubset(f.pre, actual, (i) => f.moved[i] === 0);

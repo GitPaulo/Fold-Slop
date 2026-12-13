@@ -8,6 +8,7 @@ import type { PlayMode } from '../domain/progression/levels';
 import { onReducedMotionChange, prefersReducedMotion } from '../platform/browser';
 import { useGame, useSessionView } from './GameContext';
 import { UiContext, type UiApi } from './UiContext';
+import { useKeyboardSeen, useTouchUi } from './useTouchUi';
 import { HelpModal } from './components/HelpModal';
 import { Notice } from './components/Notice';
 import { SettingsModal } from './components/SettingsModal';
@@ -37,16 +38,20 @@ export function Overlay() {
   const [menu, setMenu] = useState<MenuPage>({ page: 'main' });
   const [selected, setSelected] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'help' | 'settings' | null>(null);
-  const { showShortcuts } = view.save.settings;
+  const touch = useTouchUi();
+  const keyboardSeen = useKeyboardSeen();
+  // Key hints are noise on a phone: show them to touch players only once a keyboard turns up.
+  const showShortcuts = view.save.settings.showShortcuts && (!touch || keyboardSeen);
 
   const ui = useMemo<UiApi>(
     () => ({
       showShortcuts,
+      touch,
       modalOpen: dialog !== null,
       openHelp: () => setDialog('help'),
       openSettings: () => setDialog('settings'),
     }),
-    [dialog, showShortcuts],
+    [dialog, showShortcuts, touch],
   );
 
   // Reduced motion (Settings or system) also turns off UI animation: styles.css keys off this.

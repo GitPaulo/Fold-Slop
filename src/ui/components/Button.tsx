@@ -28,6 +28,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   readonly progress?: number;
   readonly keepFocus?: boolean;
   readonly fullWidth?: boolean;
+  /** On small screens show only the icon; the label stays as the accessible name. */
+  readonly compact?: boolean;
   readonly ref?: Ref<HTMLButtonElement>;
 }
 
@@ -41,6 +43,7 @@ export function Button({
   progress = 0,
   keepFocus = false,
   fullWidth = false,
+  compact = false,
   className,
   children,
   type = 'button',
@@ -54,6 +57,7 @@ export function Button({
     styles[variant],
     styles[size],
     fullWidth && styles.full,
+    compact && styles.compact,
     sublabel && styles.stacked,
     className,
   ]

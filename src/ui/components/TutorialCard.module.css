@@ -1,6 +1,7 @@
 .card {
-  position: absolute;
-  left: var(--fs-edge);
+  /* Fixed: it sits in the HUD bar's markup (phones stack it there) but floats beside the cloth. */
+  position: fixed;
+  left: calc(var(--fs-edge) + env(safe-area-inset-left));
   top: 50%;
   width: 300px;
   padding: 16px 18px 12px;
@@ -89,5 +90,70 @@
   }
   .foot {
     flex-wrap: wrap;
+  }
+}
+
+/* Phones: a full-width strip above the controls, clear of the cloth. Skip moves up beside the
+   step count and Got it sits beside the text, so the card is only as tall as its message. */
+@media (max-width: 600px) {
+  .card {
+    position: static;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'head skip'
+      'body next';
+    align-items: center;
+    column-gap: 8px;
+    width: auto;
+    padding: 2px 8px 10px 12px;
+    transform: none;
+  }
+  .card:not(:has(.next)) .body {
+    grid-column: 1 / -1;
+  }
+  .head {
+    grid-area: head;
+  }
+  .dots {
+    display: none;
+  }
+  .body {
+    grid-area: body;
+  }
+  .foot {
+    display: contents;
+  }
+  .foot > .skip {
+    grid-area: skip;
+    margin: 0;
+  }
+  .next {
+    grid-area: next;
+    align-self: end;
+  }
+  .title {
+    margin: 0 0 2px;
+    font-size: 18px;
+  }
+  .text {
+    font-size: 15px;
+  }
+}
+
+/* Phones on their side: narrower and shorter, so it stays off the cloth. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .card {
+    top: auto;
+    bottom: 96px;
+    width: min(240px, 30vw);
+    transform: none;
+  }
+  .title {
+    margin-top: 4px;
+    font-size: 17px;
+  }
+  .foot {
+    margin-top: 4px;
   }
 }

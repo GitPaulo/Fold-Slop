@@ -15,13 +15,28 @@ const HOME_TARGET = new THREE.Vector3(0, 0, 0.04);
 // The home shot is offset for composition. Orbit about the actual centre of the table.
 const ORBIT_TARGET = new THREE.Vector3(TABLE.zone.x, TABLE.topY, TABLE.zone.z);
 const TWEEN_S = 0.6;
+/** Below this aspect ratio (portrait phones) the camera looks down more steeply from further back. */
+const PORTRAIT_ASPECT = 0.85;
+const PORTRAIT = {
+  fov: 52,
+  /** Elevation of the view above the table (radians). */
+  elevation: THREE.MathUtils.degToRad(64),
+  /** Half-width (m) of the table kept in view: the folding area plus room to carry. */
+  homeHalfWidth: 0.4,
+  resultsHalfWidth: 0.27,
+} as const;
 
 /**
  * Where the camera looks. `home` frames the whole table for folding. `results` eases in on the
  * finished fold and keeps it left of centre, so the results label on the right never covers it.
  */
 export type CameraShot =
-  { readonly kind: 'home' } | { readonly kind: 'results'; readonly x: number; readonly z: number };
+  | {
+      readonly kind: 'home';
+      /** Half the width (m) a portrait screen must show: the garment plus room to carry. */
+      readonly halfWidth?: number | undefined;
+    }
+  | { readonly kind: 'results'; readonly x: number; readonly z: number };
 
 interface Tween {
   t: number;
@@ -222,14 +237,62 @@ export class Stage {
   private resize() {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
+    const wasPortrait = this.portrait;
     this.camera.aspect = w / h;
     // Keep the whole table in view on narrow aspect ratios.
-    this.camera.fov = w / h < 1.3 ? 50 : 38;
+    this.camera.fov = this.portrait ? PORTRAIT.fov : w / h < 1.3 ? 50 : 38;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
     this.requestRender();
+    // Turning a phone changes the framing: jump straight to the shot for the new shape.
+    if (wasPortrait !== this.portrait && !this.controls) {
+      const { pos, target } = this.placeShot(this.shot);
+      this.tween = null;
+      this.camera.position.copy(pos);
+      this.lookTarget.copy(target);
+      this.camera.lookAt(target);
+    }
     // Resizing clears the canvas: redraw the still frame while stopped.
     if (this.halted) this.renderer.render(this.scene, this.camera);
+  }
+
+  /** A tall, narrow screen (a phone held upright). */
+  get portrait(): boolean {
+    return this.camera.aspect < PORTRAIT_ASPECT;
+  }
+
+  /**
+   * Where the camera sits for a shot. Landscape uses the authored positions. Portrait looks
+   * down more steeply and backs off until the folding area fills the width, so the cloth stays
+   * large and the HUD above and below it has room. Results put the cloth in the upper half,
+   * clear of the results sheet that rises from the bottom.
+   */
+  private placeShot(shot: CameraShot): { pos: THREE.Vector3; target: THREE.Vector3 } {
+    if (!this.portrait) {
+      if (shot.kind === 'home') return { pos: HOME_POS.clone(), target: HOME_TARGET.clone() };
+      // Aim to the right of the cloth so it sits in the left part of the screen, and come closer.
+      const target = new THREE.Vector3(shot.x + 0.17, 0, shot.z + 0.02);
+      return { pos: new THREE.Vector3(target.x, 0.64, target.z + 0.56), target };
+    }
+    const halfWidth =
+      shot.kind === 'home' ? (shot.halfWidth ?? PORTRAIT.homeHalfWidth) : PORTRAIT.resultsHalfWidth;
+    // Look a little in front of the cloth so it sits above centre, clear of the bottom bar.
+    const target =
+      shot.kind === 'home'
+        ? new THREE.Vector3(TABLE.zone.x, 0, TABLE.zone.z + halfWidth * 0.6)
+        : new THREE.Vector3(shot.x, 0, shot.z + 0.36);
+    const halfH = THREE.MathUtils.degToRad(PORTRAIT.fov / 2);
+    const distance = halfWidth / (Math.tan(halfH) * this.camera.aspect);
+    const pos = target
+      .clone()
+      .add(
+        new THREE.Vector3(
+          0,
+          Math.sin(PORTRAIT.elevation) * distance,
+          Math.cos(PORTRAIT.elevation) * distance,
+        ),
+      );
+    return { pos, target };
   }
 
   get orbiting(): boolean {
@@ -245,7 +308,11 @@ export class Stage {
       this.controls.enablePan = false;
       this.controls.enableDamping = !this.reducedMotion;
       this.controls.minDistance = 0.4;
-      this.controls.maxDistance = 2.2;
+      // Portrait framing starts further back than the landscape one.
+      this.controls.maxDistance = Math.max(
+        2.2,
+        this.camera.position.distanceTo(ORBIT_TARGET) + 0.2,
+      );
       this.controls.maxPolarAngle = Math.PI * 0.47;
       this.controls.update();
     } else if (!enabled && this.controls) {
@@ -253,22 +320,18 @@ export class Stage {
       this.controls.dispose();
       this.controls = null;
       this.shot = { kind: 'home' };
-      this.moveTo(HOME_POS, HOME_TARGET);
+      const { pos, target } = this.placeShot(this.shot);
+      this.moveTo(pos, target);
     }
   }
 
   /** Ease the camera to a shot. Ignored while orbiting (the player is looking around). */
   setShot(shot: CameraShot) {
     if (this.controls) return;
-    if (shot.kind === this.shot.kind && (shot.kind === 'home' || sameSpot(shot, this.shot))) return;
+    if (sameShot(shot, this.shot)) return;
     this.shot = shot;
-    if (shot.kind === 'home') {
-      this.moveTo(HOME_POS, HOME_TARGET);
-      return;
-    }
-    // Aim to the right of the cloth so it sits in the left part of the screen, and come closer.
-    const target = new THREE.Vector3(shot.x + 0.17, 0, shot.z + 0.02);
-    this.moveTo(new THREE.Vector3(target.x, 0.64, target.z + 0.56), target);
+    const { pos, target } = this.placeShot(shot);
+    this.moveTo(pos, target);
   }
 
   private moveTo(pos: THREE.Vector3, target: THREE.Vector3) {
@@ -333,7 +396,8 @@ export class Stage {
   }
 }
 
-function sameSpot(a: CameraShot, b: CameraShot): boolean {
+function sameShot(a: CameraShot, b: CameraShot): boolean {
+  if (a.kind === 'home' && b.kind === 'home') return a.halfWidth === b.halfWidth;
   return (
     a.kind === 'results' &&
     b.kind === 'results' &&

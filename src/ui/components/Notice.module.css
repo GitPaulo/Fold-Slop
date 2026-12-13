@@ -42,6 +42,21 @@
   background: var(--fs-on-dark-hover);
 }
 
+/* Phones: the bottom is the controls; show notices at the top, over the goal, instead. */
+@media (max-width: 600px) {
+  .notice {
+    top: var(--fs-edge);
+    bottom: auto;
+    left: var(--fs-edge);
+    right: var(--fs-edge);
+    width: auto;
+    max-width: none;
+    transform: none;
+    z-index: 1;
+    animation: none;
+  }
+}
+
 @keyframes rise {
   from {
     opacity: 0;

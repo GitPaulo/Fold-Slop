@@ -1,9 +1,17 @@
 .root {
   position: absolute;
   inset: 0;
-  /* Soft wash on the right only, so the folded cloth on the left stays bright. */
-  background: linear-gradient(90deg, transparent 45%, rgba(24, 20, 30, 0.28));
   animation: fade 300ms ease both;
+}
+
+/* Soft wash on the right only, so the folded cloth on the left stays bright. The overlay stops
+   at the safe area; the wash reaches the screen edges. */
+.root::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * env(safe-area-inset-top)) calc(-1 * env(safe-area-inset-right))
+    calc(-1 * env(safe-area-inset-bottom)) calc(-1 * env(safe-area-inset-left));
+  background: linear-gradient(90deg, transparent 45%, rgba(24, 20, 30, 0.28));
 }
 
 .panel {
@@ -180,5 +188,35 @@
   from {
     opacity: 0;
     transform: translate(24px, -50%);
+  }
+}
+
+/* Phones: a sheet along the bottom, so the camera can show the fold in the top half. */
+@media (max-width: 600px) {
+  .root::before {
+    background: linear-gradient(180deg, transparent 40%, rgba(24, 20, 30, 0.28));
+  }
+  .panel {
+    top: auto;
+    right: var(--fs-edge);
+    bottom: var(--fs-edge);
+    left: var(--fs-edge);
+    width: auto;
+    max-height: 62dvh;
+    transform: none;
+    animation-name: riseIn;
+  }
+  .hero {
+    gap: 14px;
+  }
+  .score {
+    font-size: 40px;
+  }
+}
+
+@keyframes riseIn {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
   }
 }

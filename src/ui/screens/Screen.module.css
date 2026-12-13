@@ -2,7 +2,9 @@
 
 .scrim {
   position: absolute;
-  inset: 0;
+  /* The overlay stops at the safe area; the wash reaches the screen edges. */
+  inset: calc(-1 * env(safe-area-inset-top)) calc(-1 * env(safe-area-inset-right))
+    calc(-1 * env(safe-area-inset-bottom)) calc(-1 * env(safe-area-inset-left));
   background: var(--fs-scrim);
   animation: fadeIn 200ms ease both;
 }

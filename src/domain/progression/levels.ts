@@ -25,6 +25,8 @@ export const LevelDef = z.object({
       z.object({
         title: z.string(),
         body: z.string(),
+        /** The same instruction for touch screens, where there is no wheel or right button. */
+        touchBody: z.string().optional(),
         waitFor: z.enum(['grab', 'release', 'fold', 'submit', 'none']),
       }),
     )

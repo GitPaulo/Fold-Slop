@@ -18,16 +18,19 @@ export const LEVELS: readonly LevelDef[] = [
       {
         title: 'Grab the cloth',
         body: 'Press and hold on the dot.',
+        touchBody: 'Touch and hold the cloth near an edge.',
         waitFor: 'grab',
       },
       {
         title: 'Lift and carry',
         body: 'Scroll up to lift. Carry it across.',
+        touchBody: 'Keep your finger down and drag it across. Tap the up arrow to lift it higher.',
         waitFor: 'release',
       },
       {
         title: 'Match the edges',
         body: 'Let go when the edges meet. Right-click pins a spot.',
+        touchBody: 'Let go when the edges meet. Pin, then a tap, holds a spot down.',
         waitFor: 'fold',
       },
       {

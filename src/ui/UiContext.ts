@@ -3,6 +3,8 @@ import { createContext, useContext } from 'react';
 
 export interface UiApi {
   readonly showShortcuts: boolean;
+  /** Touch controls and wording: the player is using a touch screen (see useTouchUi). */
+  readonly touch: boolean;
   /** True while Settings or How to play is open: screen shortcuts must stand down. */
   readonly modalOpen: boolean;
   openHelp(): void;

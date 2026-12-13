@@ -58,20 +58,20 @@ describe('folding assists', () => {
 
   it('aims a grab of the moving side at where that point lands', () => {
     const v = farMoved(first.moved, first.pre);
-    const aim = aimGrab(g, target, flat, v)!;
+    const aim = aimGrab(g, [target], flat, v)!;
     expect(aim.step).toBe(0);
     expect(aim.radius).toBeGreaterThan(0.1);
     expect(aim.target[0]).toBeCloseTo(first.post[v * 3]! + 0.03, 3);
     expect(aim.target[1]).toBeCloseTo(first.post[v * 3 + 2]! - 0.02, 3);
     // The point that stays put has nothing to aim at.
     const still = [...g.boundary].find((i) => !first.moved[i])!;
-    expect(aimGrab(g, target, flat, still)).toBeNull();
-    expect(aimGrab(g, target, flat, -1)).toBeNull();
+    expect(aimGrab(g, [target], flat, still)).toBeNull();
+    expect(aimGrab(g, [target], flat, -1)).toBeNull();
   });
 
   it('runs the rail from the grabbed point over the fold line to its landing point', () => {
     const v = farMoved(first.moved, first.pre);
-    const aim = aimGrab(g, target, flat, v)!;
+    const aim = aimGrab(g, [target], flat, v)!;
     const start = railPoint(aim, aim.radius, TABLE_Y);
     expect(start[0]).toBeCloseTo(flat[v * 3]!, 3);
     expect(start[2]).toBeCloseTo(flat[v * 3 + 2]!, 3);
@@ -83,7 +83,7 @@ describe('folding assists', () => {
 
   it('steers by the slider amounts and passes through with assists off', () => {
     const v = farMoved(first.moved, first.pre);
-    const aim = aimGrab(g, target, flat, v)!;
+    const aim = aimGrab(g, [target], flat, v)!;
     const want: [number, number, number] = [aim.origin[0], TABLE_Y + 0.07, aim.origin[1]];
     expect(steerHand(aim, ASSIST_PRESETS.off, want, TABLE_Y).at).toEqual(want);
     expect(steerHand(null, ASSIST_PRESETS.full, want, TABLE_Y).at).toEqual(want);
@@ -129,5 +129,37 @@ describe('folding assists', () => {
     expect(spanVertices(g, mid, 0)).toEqual([]);
     const corner = g.landmarks['top-left'] ?? Object.values(g.landmarks)[0]!;
     expect(spanVertices(g, corner, 0.2)).toEqual([]);
+  });
+
+  it('follows the fold the player is making, not one fixed variant', () => {
+    // The authored fold moves one half; grabbing the other half aims the mirrored fold.
+    const still = [...g.boundary].find(
+      (i) => !first.moved[i] && Math.abs(g.positions[i * 3]!) > 0.1,
+    )!;
+    const aim = aimGrab(g, b.targets, flat, still)!;
+    expect(aim).not.toBeNull();
+    expect(aim.step).toBe(0);
+    expect(aim.radius).toBeGreaterThan(0.05);
+    // Once that mirrored fold is on the table, the assists move on to its second step.
+    const mirrored = b.targets.find(
+      (t) => t.variant !== target.variant && !t.variant.includes('order'),
+    )!;
+    const mirroredHalf = onTable(stepFrames(g, mirrored, 0).post);
+    expect(currentStep(g, mirrored, mirroredHalf)).toBe(1);
+    const second = stepFrames(g, mirrored, 1);
+    const v = [...g.boundary].find((i) => second.moved[i])!;
+    expect(aimGrab(g, b.targets, mirroredHalf, v)?.step).toBe(1);
+    // Everything folded: nothing left to aim at.
+    expect(aimGrab(g, b.targets, onTable(target.positions), v)).toBeNull();
+  });
+
+  it('notices a small flap that is still unfolded', () => {
+    // A sleeve is a small part of a shirt: the overall average barely moves when it folds.
+    const shirt = catalog.bundle('long-sleeve');
+    const t = shirt.targets[0]!;
+    const sg = shirt.geometry;
+    expect(currentStep(sg, t, onTable(sg.positions))).toBe(0);
+    expect(currentStep(sg, t, onTable(stepFrames(sg, t, 0).post))).toBe(1);
+    expect(currentStep(sg, t, onTable(stepFrames(sg, t, 1).post))).toBe(2);
   });
 });

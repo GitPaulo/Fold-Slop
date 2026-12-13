@@ -4,6 +4,7 @@
  */
 import { GameSession, type SessionView } from '../application/GameSession';
 import { ContentCatalog } from '../content/catalog';
+import type { LevelBundle } from '../domain/bundle';
 import { GuideView } from '../engine/GuideView';
 import { InputController } from '../engine/InputController';
 import { NedoClothRuntime } from '../engine/NedoClothRuntime';
@@ -95,7 +96,8 @@ export async function createGame(container: HTMLElement): Promise<Game> {
   const frameShot = (phase: SessionView['phase']) => {
     const req = ++shotRequest;
     if (phase !== 'scored') {
-      stage.setShot({ kind: 'home' });
+      const bundle = phase === 'idle' ? null : session.currentBundle();
+      stage.setShot({ kind: 'home', halfWidth: bundle ? portraitHalfWidth(bundle) : undefined });
       return;
     }
     if (stage.orbiting) stage.setOrbit(false);
@@ -146,6 +148,20 @@ export async function createGame(container: HTMLElement): Promise<Game> {
 }
 
 /** Centre of the cloth's footprint on the table (x, z). */
+/**
+ * How much table a portrait screen should show for this level: the garment as it spawns
+ * (turned by up to its spawn yaw, and shifted by its offset) plus room to lift and carry.
+ */
+function portraitHalfWidth(bundle: LevelBundle): number {
+  const { bounds } = bundle.geometry;
+  const { yawDeg, offset } = bundle.level.spawn;
+  const yaw = (yawDeg * Math.PI) / 180;
+  const w = bounds.maxX - bounds.minX;
+  const d = bounds.maxZ - bounds.minZ;
+  const span = w * Math.cos(yaw) + d * Math.sin(yaw);
+  return Math.min(0.47, Math.max(0.25, span / 2 + offset + 0.06));
+}
+
 function centreOf(positions: Float32Array): [number, number] {
   let minX = Infinity;
   let maxX = -Infinity;

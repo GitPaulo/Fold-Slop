@@ -12,33 +12,78 @@ export interface Rigid2D {
  * Least-squares yaw + translation (no scale, no reflection) mapping target xz onto actual xz.
  * Closed form for 2D Procrustes with uniform weights.
  */
-export function fitRigid2D(target: Float32Array, actual: Float32Array): Rigid2D {
+export function fitRigid2D(
+  target: Float32Array,
+  actual: Float32Array,
+  weights?: Float64Array,
+): Rigid2D {
   const n = target.length / 3;
   let tx = 0;
   let tz = 0;
   let ax = 0;
   let az = 0;
+  let wSum = 0;
   for (let i = 0; i < n; i++) {
-    tx += target[i * 3]!;
-    tz += target[i * 3 + 2]!;
-    ax += actual[i * 3]!;
-    az += actual[i * 3 + 2]!;
+    const w = weights ? weights[i]! : 1;
+    tx += w * target[i * 3]!;
+    tz += w * target[i * 3 + 2]!;
+    ax += w * actual[i * 3]!;
+    az += w * actual[i * 3 + 2]!;
+    wSum += w;
   }
-  tx /= n;
-  tz /= n;
-  ax /= n;
-  az /= n;
+  if (wSum <= 0) return fitRigid2D(target, actual);
+  tx /= wSum;
+  tz /= wSum;
+  ax /= wSum;
+  az /= wSum;
   let dot = 0;
   let cross = 0;
   for (let i = 0; i < n; i++) {
+    const w = weights ? weights[i]! : 1;
     const xx = target[i * 3]! - tx;
     const xz = target[i * 3 + 2]! - tz;
     const px = actual[i * 3]! - ax;
     const pz = actual[i * 3 + 2]! - az;
-    dot += xx * px + xz * pz;
-    cross += xx * pz - xz * px;
+    dot += w * (xx * px + xz * pz);
+    cross += w * (xx * pz - xz * px);
   }
   return { theta: Math.atan2(cross, dot), targetCentroid: [tx, tz], actualCentroid: [ax, az] };
+}
+
+/** Residuals below this (m) never lose weight in the robust fit: ordinary cloth noise. */
+const ROBUST_FLOOR = 0.02;
+
+/**
+ * Yaw + translation fit that is not dragged by a badly placed region (a flap folded short, a
+ * corner flipped over): iteratively reweighted least squares with Huber weights. Cloth that lies
+ * where it should anchors the frame, so the misplaced part shows its whole error instead of
+ * sharing it with everything else, and a fold that is right stays right.
+ */
+export function fitRobust2D(target: Float32Array, actual: Float32Array, iterations = 4): Rigid2D {
+  const n = target.length / 3;
+  let fit = fitRigid2D(target, actual);
+  if (n < 4) return fit;
+  const res = new Float64Array(n);
+  const weights = new Float64Array(n);
+  for (let it = 0; it < iterations; it++) {
+    const c = Math.cos(fit.theta);
+    const s = Math.sin(fit.theta);
+    const [tx, tz] = fit.targetCentroid;
+    const [ax, az] = fit.actualCentroid;
+    for (let i = 0; i < n; i++) {
+      const px = target[i * 3]! - tx;
+      const pz = target[i * 3 + 2]! - tz;
+      res[i] = Math.hypot(
+        c * px - s * pz + ax - actual[i * 3]!,
+        s * px + c * pz + az - actual[i * 3 + 2]!,
+      );
+    }
+    const sorted = Float64Array.from(res).sort();
+    const k = Math.max(ROBUST_FLOOR, 1.5 * sorted[n >> 1]!);
+    for (let i = 0; i < n; i++) weights[i] = res[i]! <= k ? 1 : k / res[i]!;
+    fit = fitRigid2D(target, actual, weights);
+  }
+  return fit;
 }
 
 /** Express actual positions in the target frame (inverse of the fitted transform). y unchanged. */

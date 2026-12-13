@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { placeTarget, partialTarget } from '../domain/folding/fixtures';
+import { isReordered } from '../domain/folding/folds';
 import { geometryFingerprint } from '../domain/garment/mesh';
 import { validateGeometry } from '../domain/garment/validate';
 import { evaluate } from '../domain/scoring/evaluate';
@@ -118,7 +119,16 @@ describe.each([...catalog.garments.values()].map((g) => [g.id, g] as const))(
         it('every variant scores perfect against itself', () => {
           for (const t of targets) {
             const r = evaluate(full, snapshotOf(place(t)));
-            expect(r.quality, `${t.variant}`).toBeGreaterThanOrEqual(98);
+            expect(r.reasons, t.variant).toEqual([]);
+            expect(r.steps.every((s) => s.status === 'done')).toBe(true);
+            if (isReordered(t)) {
+              // Same shape, steps done in another order: a gold fold with a tip, not a fail. When
+              // the authored order explains the layers just as well (folds that do not overlap),
+              // it wins and there is nothing to point out.
+              expect(r.quality, t.variant).toBeGreaterThanOrEqual(90);
+              const tipped = r.tips.some((tip) => tip.message.includes('different order'));
+              expect(tipped, t.variant).toBe(r.variant !== null && r.variant.includes('order'));
+            } else expect(r.quality, t.variant).toBeGreaterThanOrEqual(98);
           }
         });
 
@@ -126,7 +136,8 @@ describe.each([...catalog.garments.values()].map((g) => [g.id, g] as const))(
           const flat = new Float32Array(bundle.geometry.positions);
           for (let i = 1; i < flat.length; i += 3) flat[i] = 0.002;
           expect(evaluate(full, snapshotOf(flat)).quality).toBeLessThan(60);
-          expect(evaluate(full, snapshotOf(place(targets[0]!, true))).quality).toBeLessThan(60);
+          for (const t of targets)
+            expect(evaluate(full, snapshotOf(place(t, true))).quality, t.variant).toBeLessThan(60);
           for (let k = 1; k < profile.steps.length; k++) {
             const partial = partialTarget(
               bundle.geometry,

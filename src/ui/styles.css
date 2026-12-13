@@ -71,6 +71,18 @@ body {
   font-family: var(--fs-font-body);
   color: var(--fs-ink);
   -webkit-font-smoothing: antialiased;
+  /* A game, not a page: no pull-to-refresh, and no text selection or callout from a long press. */
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 :focus-visible {
@@ -93,7 +105,9 @@ body {
 
 .overlay {
   position: fixed;
-  inset: 0;
+  /* Keep the HUD clear of notches, rounded corners and the home indicator. */
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
   pointer-events: none;
 }
 

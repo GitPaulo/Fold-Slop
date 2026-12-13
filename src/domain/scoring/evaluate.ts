@@ -7,9 +7,9 @@
  * The best valid target wins. Independent of rendering and the solver, deterministic for a given
  * snapshot, and versioned via RULESET_VERSION.
  */
-import type { FoldTarget } from '../folding/folds';
+import { isReordered, type CompiledStep, type FoldTarget } from '../folding/folds';
 import type { GarmentGeometry } from '../garment/mesh';
-import { clamp01, fitRigid2D, silhouetteIoU, toTargetFrame } from './geometry';
+import { clamp01, fitRobust2D, silhouetteIoU, toTargetFrame } from './geometry';
 import {
   FOLD_CAP,
   RULESET_VERSION,
@@ -58,12 +58,22 @@ export const TOLERANCES = {
   alignSlack: 0.012,
   alignTolMin: 0.04,
   alignTolFrac: 0.12,
-  pairSlack: 0.03,
+  /**
+   * How far a folded-over point may land from where it belongs and still count, as a fraction
+   * of the flap's depth (clamped to `stepReachMin..stepReachMax`, plus `alignSlack`). Full credit
+   * within half of that, none beyond it: a fold that comes up a third of the way short is sloppy
+   * but folded, whatever the garment's size.
+   */
+  stepReachFrac: 0.35,
+  stepReachMin: 0.03,
+  stepReachMax: 0.08,
   pairMinDy: 0.0005,
-  /** Fraction of stacked pairs in place for a step to count as folded. */
+  /** Mean pair credit for a step to count as folded. */
   stepPass: 0.5,
   /** Fraction of stacked pairs upside down for a step to count as reversed. */
   stepReversed: 0.3,
+  /** Fold order credit kept when the steps were done in a different order to the one asked. */
+  reorderedCredit: 0.8,
   offTableFrac: 0.01,
   penetrationDepth: 0.006,
   penetrationFrac: 0.01,
@@ -83,6 +93,8 @@ interface TargetResult {
   metrics: Record<MetricKey, number>;
   steps: StepScore[];
   reasons: ReasonCode[];
+  /** The steps were done in a different order from the one the level asks for. */
+  reordered: boolean;
   worstLandmark: { name: string | null; dist: number };
   areaRatio: number;
   placementDist: number;
@@ -133,22 +145,27 @@ function footprintDiag(tp: Float32Array): number {
 const alignTolerance = (diag: number) =>
   Math.max(TOLERANCES.alignTolMin, TOLERANCES.alignTolFrac * diag);
 
+/** Distance at which a step's pairs stop earning credit (see `TOLERANCES.stepReachFrac`). */
+export function stepReach(step: CompiledStep): number {
+  const { stepReachFrac, stepReachMin, stepReachMax, alignSlack } = TOLERANCES;
+  return alignSlack + Math.min(stepReachMax, Math.max(stepReachMin, stepReachFrac * step.depth));
+}
+
 /**
- * Per-step layer checks in aligned coordinates. A pair counts only if both vertices sit near
- * where THIS target puts them (so a fold cannot borrow credit from a differently-mapped
- * variant), are stacked, and are in the right order.
+ * Per-step layer checks in aligned coordinates. Each stacking pair (a folded-over point and the
+ * point it should lie on) earns credit for how closely the flap sits on its base: the offset
+ * between the two compared with the target's, so the check is local and a fold is judged on its
+ * own even when another part of the garment is off. A pair must also be roughly where THIS target
+ * puts it, so a fold cannot borrow credit from a differently-mapped variant. Then the layer order:
+ * the expected upper point must not be clearly below the lower one.
  */
 function foldScores(
-  geometry: GarmentGeometry,
   target: FoldTarget,
   q: Float32Array,
   tol: number,
 ): { score: number; steps: StepScore[]; reasons: ReasonCode[] } {
   const tp = target.positions;
-  const pairReach = 0.75 * geometry.edgeLength + TOLERANCES.pairSlack;
-  const targetReach = TOLERANCES.alignSlack + tol;
-  const nearTarget = (v: number) =>
-    Math.hypot(q[v * 3]! - tp[v * 3]!, q[v * 3 + 2]! - tp[v * 3 + 2]!) <= targetReach;
+  const dist = (v: number) => Math.hypot(q[v * 3]! - tp[v * 3]!, q[v * 3 + 2]! - tp[v * 3 + 2]!);
   const steps: StepScore[] = [];
   const reasons: ReasonCode[] = [];
   let sum = 0;
@@ -159,19 +176,27 @@ function foldScores(
       sum += 1;
       continue;
     }
-    let correct = 0;
+    const reach = Math.max(stepReach(step), TOLERANCES.alignSlack + tol / 2);
+    const full = reach / 2;
+    let credit = 0;
     let inverted = 0;
     for (let k = 0; k < m; k++) {
       const u = step.upper[k]!;
       const l = step.lower[k]!;
-      const d = Math.hypot(q[u * 3]! - q[l * 3]!, q[u * 3 + 2]! - q[l * 3 + 2]!);
-      if (d > pairReach || !nearTarget(u) || !nearTarget(l)) continue;
+      const off = Math.hypot(
+        q[u * 3]! - q[l * 3]! - (tp[u * 3]! - tp[l * 3]!),
+        q[u * 3 + 2]! - q[l * 3 + 2]! - (tp[u * 3 + 2]! - tp[l * 3 + 2]!),
+      );
+      // Both the flap-on-base offset and where the pair lies: a mirror image of the fold (an
+      // inside-out fold seen from above) stacks every pair perfectly, just in the wrong place.
+      const c = clamp01((reach - Math.max(off, dist(u), dist(l))) / (reach - full));
+      if (c <= 0) continue;
       // Stacked pairs that touch (|dy| tiny, common next to the crease) count as folded; only a
       // clearly lower "upper" vertex means the layer is on the wrong side.
-      if (q[u * 3 + 1]! - q[l * 3 + 1]! < -TOLERANCES.pairMinDy) inverted++;
-      else correct++;
+      if (q[u * 3 + 1]! - q[l * 3 + 1]! < -TOLERANCES.pairMinDy) inverted += c;
+      else credit += c;
     }
-    const score = correct / m;
+    const score = credit / m;
     let status: StepScore['status'] = 'done';
     if (inverted / m >= TOLERANCES.stepReversed) status = 'reversed';
     else if (score < TOLERANCES.stepPass) status = 'incomplete';
@@ -189,21 +214,11 @@ function foldScores(
  * When the full fold fails, find the longest completed prefix of steps by checking the partial
  * targets, so feedback names the first step that is actually missing.
  */
-function diagnosePartial(
-  ctx: EvaluationContext,
-  snap: ClothSnapshot,
-  target: FoldTarget,
-  raw: StepScore[],
-): StepScore[] {
+function diagnosePartial(snap: ClothSnapshot, target: FoldTarget, raw: StepScore[]): StepScore[] {
   for (let k = target.partials.length; k >= 1; k--) {
     const partial = target.partials[k - 1]!;
-    const q = toTargetFrame(snap.positions, fitRigid2D(partial.positions, snap.positions));
-    const res = foldScores(
-      ctx.geometry,
-      partial,
-      q,
-      alignTolerance(footprintDiag(partial.positions)),
-    );
+    const q = toTargetFrame(snap.positions, fitRobust2D(partial.positions, snap.positions));
+    const res = foldScores(partial, q, alignTolerance(footprintDiag(partial.positions)));
     if (res.reasons.length === 0) {
       return raw.map((s, i) =>
         i < k
@@ -223,7 +238,7 @@ function scoreTarget(
   const { geometry, table } = ctx;
   const n = geometry.vertexCount;
   const tp = target.positions;
-  const fit = fitRigid2D(tp, snap.positions);
+  const fit = fitRobust2D(tp, snap.positions);
   const q = toTargetFrame(snap.positions, fit);
 
   // --- A: edge / landmark alignment ----------------------------------------
@@ -255,11 +270,12 @@ function scoreTarget(
   const reportWorst = worstLandmark.dist > worst.dist * 0.7 ? worstLandmark : worst;
 
   // --- F: fold / layer order -------------------------------------------------
-  const fold = foldScores(geometry, target, q, tol);
+  const fold = foldScores(target, q, tol);
   let steps = fold.steps;
   const reasons = fold.reasons;
-  if (reasons.length && target.partials.length) steps = diagnosePartial(ctx, snap, target, steps);
-  const foldOrder = fold.score;
+  if (reasons.length && target.partials.length) steps = diagnosePartial(snap, target, steps);
+  const reordered = isReordered(target);
+  const foldOrder = fold.score * (reordered ? TOLERANCES.reorderedCredit : 1);
 
   // --- C: footprint / compactness ------------------------------------------
   const ras = silhouetteIoU(tp, q, geometry.triangles);
@@ -302,7 +318,14 @@ function scoreTarget(
   const neatness = 0.75 * flatness + 0.25 * heightScore;
 
   // --- P: placement (original coordinates) -----------------------------------
-  const [cx, cz] = fit.actualCentroid;
+  let cx = 0;
+  let cz = 0;
+  for (let i = 0; i < n; i++) {
+    cx += P[i * 3]!;
+    cz += P[i * 3 + 2]!;
+  }
+  cx /= n;
+  cz /= n;
   const placementDist = Math.hypot(cx - table.zone.x, cz - table.zone.z);
   const posScore = clamp01(1 - (placementDist - TOLERANCES.zoneSlack) / table.zone.radius);
   const quarter = Math.PI / 2;
@@ -327,6 +350,7 @@ function scoreTarget(
     metrics,
     steps,
     reasons,
+    reordered,
     worstLandmark: reportWorst,
     areaRatio: ras.areaA > 0 ? ras.areaB / ras.areaA : 0,
     placementDist,
@@ -354,6 +378,19 @@ function buildTips(ctx: EvaluationContext, r: TargetResult): Tip[] {
       },
     });
   }
+  if (!bad && r.reordered) {
+    const asked = r.target.order
+      .map((p, i) => ({ p, label: r.target.steps[i]!.label }))
+      .sort((x, y) => x.p - y.p)
+      .map((s) => `“${s.label}”`);
+    tips.push({
+      weight: 5,
+      tip: {
+        metric: 'foldOrder',
+        message: `Right shape, different order. This one goes ${asked.join(', then ')}.`,
+      },
+    });
+  }
   const loss = (k: MetricKey) => WEIGHTS[k] * (1 - r.metrics[k]);
   const cm = (m: number) => `${Math.round(m * 100)} cm`;
   const msg: Record<MetricKey, string> = {
@@ -372,7 +409,7 @@ function buildTips(ctx: EvaluationContext, r: TargetResult): Tip[] {
         : `Square it up with the table edges (${Math.round(r.yawDev)}° off).`,
   };
   for (const k of Object.keys(WEIGHTS) as MetricKey[]) {
-    if (k === 'foldOrder' && bad) continue;
+    if (k === 'foldOrder' && (bad || r.reordered)) continue;
     if (r.metrics[k] < 0.97) tips.push({ weight: loss(k), tip: { metric: k, message: msg[k] } });
   }
   tips.sort((a, b) => b.weight - a.weight);

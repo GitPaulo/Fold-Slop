@@ -11,7 +11,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, materialColor, mix, uniform } from 'three/tsl';
 import { createWorld } from 'nedo-web-sim';
-import type { BodyReadbackStream, ClothBody, GrabHandle, World, WorldOptions } from 'nedo-web-sim';
+import type { ClothBody, GrabHandle, World, WorldOptions } from 'nedo-web-sim';
 import {
   createThreeBinding,
   createThreeSyncGroup,
@@ -35,6 +35,7 @@ import { grabPatchWeights } from '../domain/folding/grabPatch';
 import { boundaryMask, pinchLayers } from '../domain/folding/pinch';
 import { TABLE, clampToReach } from '../domain/table';
 import type { Stage } from './Stage';
+import { PositionReadback } from './PositionReadback';
 import { garmentAlbedo, weaveNormal } from './textures';
 
 const SPAWN_HEIGHT = 0.004;
@@ -99,7 +100,7 @@ export class NedoClothRuntime implements ClothRuntime {
   private body: ClothBody | null = null;
   private binding: ThreeBinding | null = null;
   private sync: ThreeSyncGroup | null = null;
-  private stream: BodyReadbackStream | null = null;
+  private readback: PositionReadback | null = null;
   readonly mesh: THREE.Mesh;
   private readonly material: THREE.MeshStandardNodeMaterial;
   private proxyPositions = new Float32Array(0);
@@ -118,6 +119,7 @@ export class NedoClothRuntime implements ClothRuntime {
   private readonly handles = new Map<HandleId, Handle>();
   private readonly faultListeners = new Set<(f: RuntimeFault) => void>();
   private readonly raycaster = new THREE.Raycaster();
+  private lastHit: { vertex: number; point: THREE.Vector3 } | null = null;
   private quality: SolverQuality = 'balanced';
   private readonly offFrame: () => void;
   private nanReported = false;
@@ -207,8 +209,8 @@ export class NedoClothRuntime implements ClothRuntime {
 
   private disposeBody() {
     this.releaseAll();
-    this.stream?.dispose();
-    this.stream = null;
+    this.readback?.dispose();
+    this.readback = null;
     this.sync?.dispose();
     this.sync = null;
     this.binding?.dispose();
@@ -296,24 +298,19 @@ export class NedoClothRuntime implements ClothRuntime {
       world,
       bindings: [this.binding],
     });
-    this.stream = body.createReadbackStream();
+    this.readback = new PositionReadback(body.createReadbackStream());
     this.proxyPositions = new Float32Array(spawnPos);
     this.proxyGeometry.setAttribute('position', new THREE.BufferAttribute(this.proxyPositions, 3));
     this.proxyGeometry.setIndex(new THREE.BufferAttribute(geometry.triangles, 1));
-    this.proxyBoundsSeq = -1;
+    this.proxySeq++;
     await this.stage.warmup();
     this.nanReported = false;
     this.generation++;
   }
 
   reset(): void {
-    if (!this.body) return;
-    this.releaseAll();
-    this.body.reset(this.spawnPositions);
-    this.proxyPositions.set(this.spawnPositions);
-    this.proxySeq++;
+    this.restore(this.spawnPositions);
     this.nanReported = false;
-    this.generation++;
   }
 
   checkpoint(): Float32Array | null {
@@ -324,6 +321,9 @@ export class NedoClothRuntime implements ClothRuntime {
     if (!this.body || positions.length !== this.proxyPositions.length) return;
     this.releaseAll();
     this.body.reset(positions);
+    const previous = this.readback;
+    this.readback = new PositionReadback(this.body.createReadbackStream());
+    previous?.dispose();
     this.proxyPositions.set(positions);
     this.proxySeq++;
     this.generation++;
@@ -515,25 +515,31 @@ export class NedoClothRuntime implements ClothRuntime {
     }
     // Moving a grab's target doesn't wake sleeping cloth by itself (grab and release do).
     if (moved && this.body.isSleeping) this.body.wake();
-    const substeps = this.sync.advanceAndSync(dt);
+    // The world has one body. After its final sleeping pose has reached both meshes,
+    // advance the same fixed-step clock without copying unchanged GPU buffers to Three.
+    const atRest = this.body.isSleeping && this.readback?.atRest;
+    const substeps = atRest ? this.world.advance(dt) : this.sync.advanceAndSync(dt);
     this.simTime += substeps * this.world.fixedDt;
-    if (this.stream) {
-      this.stream.scheduleReadback();
-      if (this.stream.consumeLatest(this.proxyPositions)) this.proxySeq++;
-    }
+    if (atRest) return;
+    this.stage.requestRender();
+    if (this.readback?.update(this.proxyPositions, this.body.isSleeping)) this.proxySeq++;
   }
 
   /** Ray-pick the cloth's current surface. Returns the nearest vertex of the hit face. */
   pick(ray: THREE.Ray): { vertex: number; point: THREE.Vector3 } | null {
     if (!this.body) return null;
-    const attr = this.proxyGeometry.getAttribute('position') as THREE.BufferAttribute;
-    attr.needsUpdate = true;
+    // Several display frames can share one readback. Reuse hits (including misses)
+    // only for the exact same ray and proxy pose.
+    if (this.proxyBoundsSeq === this.proxySeq && this.raycaster.ray.equals(ray)) {
+      return this.lastHit && { vertex: this.lastHit.vertex, point: this.lastHit.point.clone() };
+    }
     if (this.proxyBoundsSeq !== this.proxySeq) {
       this.proxyGeometry.computeBoundingSphere();
       this.proxyBoundsSeq = this.proxySeq;
     }
     this.raycaster.ray.copy(ray);
     const hit = this.raycaster.intersectObject(this.proxy, false)[0];
+    this.lastHit = null;
     if (!hit?.face) return null;
     let best = hit.face.a;
     let bestD = Infinity;
@@ -547,6 +553,7 @@ export class NedoClothRuntime implements ClothRuntime {
         best = v;
       }
     }
+    this.lastHit = { vertex: best, point: hit.point };
     return { vertex: best, point: hit.point.clone() };
   }
 

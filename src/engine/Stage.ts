@@ -44,6 +44,7 @@ export class Stage {
   reducedMotion = false;
   private tween: Tween | null = null;
   private loopOn = false;
+  private dirty = true;
   /** Stopped after running (paused), as opposed to not started yet (renderer may not be ready). */
   private halted = false;
   /** The point the camera currently looks at (tracked so shots can tween from it). */
@@ -171,9 +172,19 @@ export class Stage {
     return this.loopOn;
   }
 
+  /** Keep ticking input and the solver even when the canvas can retain its last frame. */
+  requestRender() {
+    this.dirty = true;
+  }
+
+  get needsRender(): boolean {
+    return this.dirty;
+  }
+
   start() {
     if (this.loopOn) return;
     this.loopOn = true;
+    this.requestRender();
     this.halted = false;
     this.prev = performance.now();
     this.renderer.setAnimationLoop((now: number) => this.frame(now));
@@ -194,9 +205,12 @@ export class Stage {
     if (this.frameTimes.length > 600) this.frameTimes.shift();
     // Bounded catch-up after tab suspension or a long stall.
     const dt = Math.min(0.05, raw / 1000);
+    if (this.tween || this.controls) this.requestRender();
     this.updateCameraTween(dt);
     this.controls?.update();
     for (const cb of this.frameCallbacks) cb(dt, now);
+    if (!this.dirty) return;
+    this.dirty = false;
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -213,6 +227,7 @@ export class Stage {
     this.camera.fov = w / h < 1.3 ? 50 : 38;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
+    this.requestRender();
     // Resizing clears the canvas: redraw the still frame while stopped.
     if (this.halted) this.renderer.render(this.scene, this.camera);
   }
@@ -257,6 +272,7 @@ export class Stage {
   }
 
   private moveTo(pos: THREE.Vector3, target: THREE.Vector3) {
+    this.requestRender();
     if (this.reducedMotion) {
       this.tween = null;
       this.camera.position.copy(pos);

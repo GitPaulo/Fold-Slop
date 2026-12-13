@@ -78,7 +78,9 @@ export function currentStep(
 ): number | null {
   const n = geometry.vertexCount;
   for (let k = target.steps.length - 1; k >= 0; k--) {
-    const post = stepFrames(geometry, target, k).post;
+    // Only the expected positions matter here. Build movement and exposure masks
+    // once, for the step aimGrab actually selects.
+    const post = (k === target.steps.length - 1 ? target : target.partials[k]!).positions;
     const fit = fitRigid2D(post, actual);
     let sum = 0;
     for (let i = 0; i < n; i++) {

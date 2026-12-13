@@ -13,6 +13,7 @@
  *     the cloth one row inside the edge so only the top layer comes along (see pinch.ts).
  */
 import type { GarmentGeometry } from '../garment/mesh';
+import { vertexGrid } from '../garment/vertexGrid';
 import { fitRigid2D, type Rigid2D } from '../scoring/geometry';
 import type { FoldTarget } from './folds';
 import { boundaryMask, insideEdge } from './pinch';
@@ -74,20 +75,13 @@ function flagNeighbours(
 ): Uint8Array {
   const n = pos.length / 3;
   const out = new Uint8Array(n).fill(invert ? 1 : 0);
-  const cells = new Map<string, number[]>();
-  const key = (x: number, z: number) => `${Math.floor(x / r)},${Math.floor(z / r)}`;
-  for (let i = 0; i < n; i++) {
-    const kk = key(pos[i * 3]!, pos[i * 3 + 2]!);
-    const list = cells.get(kk);
-    if (list) list.push(i);
-    else cells.set(kk, [i]);
-  }
+  const cells = vertexGrid(pos, r);
   for (let i = 0; i < n; i++) {
     const cx = Math.floor(pos[i * 3]! / r);
     const cz = Math.floor(pos[i * 3 + 2]! / r);
     search: for (let dx = -1; dx <= 1; dx++)
       for (let dz = -1; dz <= 1; dz++)
-        for (const j of cells.get(`${cx + dx},${cz + dz}`) ?? []) {
+        for (const j of cells.get(cx + dx)?.get(cz + dz) ?? []) {
           if (j === i || !match(i, j)) continue;
           const d = Math.hypot(pos[j * 3]! - pos[i * 3]!, pos[j * 3 + 2]! - pos[i * 3 + 2]!);
           if (d < r) {

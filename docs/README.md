@@ -47,6 +47,13 @@ Both [Playwright projects](../playwright.config.ts) serve the production build o
 Run `npm run build` after edits before invoking either suite directly. To inspect that build
 manually, run `npm run preview` and open [the preview](http://localhost:4173/).
 
+To measure idle GPU work and level preparation, run `npm run build` and `npm run preview`,
+then `node tools/bench/rest-bench.mjs` in another terminal. With the pointer still, the menu
+and sleeping handkerchief should issue no render calls or GPU submissions over 120 animation
+ticks. Simulated time should continue to advance on the handkerchief. Use the
+[game probe](../tools/bench/game-probe.mjs) for active folds. See the
+[performance review](performance.md) for measurements and limitations.
+
 ## Debug a fold
 
 Open [debug mode](http://localhost:5173/?debug). Once the menu appears, run this in the browser

@@ -63,6 +63,8 @@ export async function createGame(container: HTMLElement): Promise<Game> {
   let prev: SessionView | null = null;
   const apply = () => {
     const v = session.getView();
+    // Phase, guide and handle changes can affect the scene even with resting cloth.
+    stage.requestRender();
     const s = v.save.settings;
     input.enabled = (v.phase === 'ready' || v.phase === 'playing') && !v.paused;
     if (!input.enabled) input.panicRelease();

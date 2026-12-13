@@ -137,11 +137,19 @@ export function weaveNormal(fabric: FabricPreset, size = 256): THREE.CanvasTextu
   };
   const strength =
     fabric.weave === 'satin' ? 0.6 : fabric.weave === 'terry' || fabric.weave === 'fleece' ? 3 : 2;
+  // Each height contributes to four normals. Keep JS number precision at the seams.
+  const heights = new Float64Array(size * size);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) heights[y * size + x] = height(x, y);
+  const n = new THREE.Vector3();
   for (let y = 0; y < size; y++) {
+    const above = ((y - 1 + size) % size) * size;
+    const below = ((y + 1) % size) * size;
     for (let x = 0; x < size; x++) {
-      const dx = height((x + 1) % size, y) - height((x - 1 + size) % size, y);
-      const dy = height(x, (y + 1) % size) - height(x, (y - 1 + size) % size);
-      const n = new THREE.Vector3(-dx * strength, -dy * strength, 1).normalize();
+      const dx =
+        heights[y * size + ((x + 1) % size)]! - heights[y * size + ((x - 1 + size) % size)]!;
+      const dy = heights[below + x]! - heights[above + x]!;
+      n.set(-dx * strength, -dy * strength, 1).normalize();
       const i = (y * size + x) * 4;
       img.data[i] = (n.x * 0.5 + 0.5) * 255;
       img.data[i + 1] = (n.y * 0.5 + 0.5) * 255;

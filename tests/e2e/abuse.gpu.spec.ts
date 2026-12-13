@@ -175,13 +175,11 @@ test('a fast real-pointer drag, then lost focus or a hidden tab, always lets go'
     blur: () => page.evaluate(() => window.dispatchEvent(new Event('blur'))),
     hidden: () =>
       page.evaluate(() => {
-        Object.defineProperty(document, 'visibilityState', {
-          configurable: true,
-          get: () => 'hidden',
-        });
+        // The input controller and the pause handler both observe document.hidden.
+        Object.defineProperty(document, 'hidden', { configurable: true, value: true });
         document.dispatchEvent(new Event('visibilitychange'));
         // Restore, as when the player comes back to the tab.
-        delete (document as { visibilityState?: unknown }).visibilityState;
+        delete (document as { hidden?: boolean }).hidden;
         document.dispatchEvent(new Event('visibilitychange'));
       }),
   };
@@ -196,6 +194,7 @@ test('a fast real-pointer drag, then lost focus or a hidden tab, always lets go'
     await loseInput();
     expect(await handles(), `${name}: losing input releases the cloth`).toEqual([]);
     await page.mouse.up();
+    if (name === 'hidden') await page.getByRole('button', { name: 'Resume' }).click();
     await simWait(page, 1);
     expect(await page.evaluate(() => window.__foldslop.hasNaN())).toBe(false);
   }

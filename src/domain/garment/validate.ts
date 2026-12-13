@@ -3,6 +3,7 @@
  * enter the catalogue (enforced by unit tests and again at load time).
  */
 import type { GarmentGeometry } from './mesh';
+import { vertexGrid } from './vertexGrid';
 
 export interface GeometryIssue {
   readonly check:
@@ -150,18 +151,14 @@ export function validateGeometry(g: GarmentGeometry): GeometryReport {
 
   // Seam duplicates and rest overlap: spatial grid over xz.
   const cell = g.edgeLength;
-  const grid = new Map<string, number[]>();
-  for (let i = 0; i < n; i++) {
-    const k = `${Math.floor(P[i * 3]! / cell)},${Math.floor(P[i * 3 + 2]! / cell)}`;
-    grid.set(k, [...(grid.get(k) ?? []), i]);
-  }
+  const grid = vertexGrid(P, cell);
   const minSpacing = 0.3 * g.edgeLength;
   for (let i = 0; i < n; i++) {
     const cx = Math.floor(P[i * 3]! / cell);
     const cz = Math.floor(P[i * 3 + 2]! / cell);
     for (let dx = -1; dx <= 1; dx++)
       for (let dz = -1; dz <= 1; dz++)
-        for (const j of grid.get(`${cx + dx},${cz + dz}`) ?? []) {
+        for (const j of grid.get(cx + dx)?.get(cz + dz) ?? []) {
           if (j <= i) continue;
           const d = Math.hypot(
             P[i * 3]! - P[j * 3]!,

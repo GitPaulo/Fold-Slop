@@ -174,6 +174,7 @@ export class InputController {
     this.listen(el, 'pointercancel', () => this.releaseHand());
     this.listen(el, 'pointerleave', () => {
       this.pointerInside = false;
+      stage.requestRender();
     });
     this.listen(el, 'contextmenu', (e) => e.preventDefault());
     this.listen(el, 'wheel', (e) => this.onWheel(e as WheelEvent), { passive: false });
@@ -292,6 +293,7 @@ export class InputController {
 
   // --- pointer ------------------------------------------------------------------
   private updatePointer(e: PointerEvent) {
+    this.deps.stage.requestRender();
     const r = this.deps.stage.renderer.domElement.getBoundingClientRect();
     this.pointer.set(
       ((e.clientX - r.left) / r.width) * 2 - 1,
@@ -356,6 +358,7 @@ export class InputController {
   /** Turn the folding assists on or off; takes effect from the next grab. */
   setAssists(settings: AssistSettings) {
     this.assists = settings;
+    this.deps.stage.requestRender();
   }
 
   private grabVertex(vertex: number, at: THREE.Vector3) {
@@ -365,10 +368,12 @@ export class InputController {
     this.holding = true;
     this.aim = null;
     const { marker, rails, magnet } = this.assists;
-    const bundle = this.deps.bundle();
-    const positions = this.deps.runtime.checkpoint();
-    if ((marker || rails > 0 || magnet > 0) && bundle?.targets[0] && positions)
-      this.aim = aimGrab(bundle.geometry, bundle.targets[0], positions, vertex);
+    if (marker || rails > 0 || magnet > 0) {
+      const bundle = this.deps.bundle();
+      const positions = this.deps.runtime.checkpoint();
+      if (bundle?.targets[0] && positions)
+        this.aim = aimGrab(bundle.geometry, bundle.targets[0], positions, vertex);
+    }
     this.publish();
     if (this.keyboardMode) this.moveHandTo(this.reticle);
     else this.moveHandToRay();
@@ -501,6 +506,7 @@ export class InputController {
     }
     if (moveKeys.includes(code)) {
       if (this.holding && !this.keyboardMode) return;
+      this.deps.stage.requestRender();
       if (!this.keyboardMode && !this.holding) this.placeReticleAtPointer();
       this.keyboardMode = true;
       this.keys.add(code);
@@ -511,6 +517,7 @@ export class InputController {
     if (code === 'Space') {
       e.preventDefault();
       if (e.repeat || (this.holding && !this.keyboardMode)) return;
+      this.deps.stage.requestRender();
       if (!this.keyboardMode) this.placeReticleAtPointer();
       this.keyboardMode = true;
       if (this.holding) this.releaseHand(true);
@@ -526,6 +533,7 @@ export class InputController {
     if (code === 'KeyP') {
       e.preventDefault();
       if (e.repeat) return;
+      this.deps.stage.requestRender();
       if (this.holding && !this.keyboardMode) {
         this.togglePinAtRay(this.raycaster.ray);
         return;
@@ -565,6 +573,7 @@ export class InputController {
       if (k.has('ArrowUp') || k.has('KeyW')) mz -= 1;
       if (k.has('ArrowDown') || k.has('KeyS')) mz += 1;
       if (mx || mz) {
+        this.deps.stage.requestRender();
         const l = Math.hypot(mx, mz);
         this.reticle.x = THREE.MathUtils.clamp(
           this.reticle.x + (mx / l) * RETICLE_SPEED * dt,
@@ -579,11 +588,12 @@ export class InputController {
         if (this.holding) this.moveHandTo(this.reticle);
       }
     }
-    this.updateFeedback();
+    this.updatePlacing();
+    // The runtime ticks first and requests a render for motion and fresh proxy positions.
+    if (this.deps.stage.needsRender) this.updateFeedback();
   }
 
   private updateFeedback() {
-    this.updatePlacing();
     const rt = this.deps.runtime;
     const hand = this.holding ? rt.handlePosition('hand') : null;
     // Hover ring: where a grab would land.

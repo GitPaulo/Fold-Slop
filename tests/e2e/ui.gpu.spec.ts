@@ -326,6 +326,51 @@ test('shortcut hints survive input changes and honour saved preferences', async 
   expect(errors).toEqual([]);
 });
 
+test('resting cloth stops drawing, keeps time and reacts to hover and grab', async ({ page }) => {
+  const errors: string[] = [];
+  await boot(page, errors);
+  await run(page, "await api.start('first-fold','challenge');");
+  const calls = () => run<number>(page, 'return api.game.stage.renderer.info.render.calls;');
+  // Wait for the solver's own sleep decision and the final GPU readback.
+  await expect
+    .poll(
+      async () =>
+        run<boolean>(
+          page,
+          `
+    const { stage, runtime } = api.game;
+    const before = stage.renderer.info.render.calls;
+    const time = runtime.simTime;
+    for (let i = 0; i < 12; i++) await new Promise(requestAnimationFrame);
+    return runtime.simTime > time && before === stage.renderer.info.render.calls;
+  `,
+        ),
+      { timeout: 30000 },
+    )
+    .toBe(true);
+  expect(
+    await run(
+      page,
+      `
+    const proxy = api.game.runtime.checkpoint();
+    const { positions } = await api.snapshot();
+    return positions.every((p, i) => p === proxy[i]);
+  `,
+    ),
+  ).toBe(true);
+  const idle = await calls();
+  const { width, height } = page.viewportSize()!;
+  await page.mouse.move(width / 2, height / 2);
+  await expect.poll(calls).toBeGreaterThan(idle);
+  expect(await run(page, 'return api.game.input.getView().hovering;')).toBe(true);
+  const hover = await calls();
+  await page.mouse.down();
+  await expect.poll(calls).toBeGreaterThan(hover);
+  expect(await run(page, 'return api.view().handles;')).toEqual(['hand']);
+  await page.mouse.up();
+  expect(errors).toEqual([]);
+});
+
 test('a mouse grab still releases after lifting with E', async ({ page }) => {
   const errors: string[] = [];
   await boot(page, errors);

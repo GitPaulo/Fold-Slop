@@ -11,6 +11,7 @@
  * write each profile once.
  */
 import type { GarmentGeometry } from '../garment/mesh';
+import { vertexGrid } from '../garment/vertexGrid';
 import type { FoldProfile, FoldStep, Symmetry, Vec2 } from '../garment/schema';
 
 export interface CompiledStep {
@@ -148,14 +149,7 @@ export function applyFolds(
 
     // Stacking pairs: each moved vertex (outside the crease) over its nearest stationary vertex.
     const cell = pairRadius;
-    const grid = new Map<string, number[]>();
-    for (let j = 0; j < n; j++) {
-      if (moved[j] || inCrease[j]) continue;
-      const k = `${Math.floor(pos[j * 3]! / cell)},${Math.floor(pos[j * 3 + 2]! / cell)}`;
-      const list = grid.get(k);
-      if (list) list.push(j);
-      else grid.set(k, [j]);
-    }
+    const grid = vertexGrid(pos, cell, (j) => !moved[j] && !inCrease[j]);
     const upper: number[] = [];
     const lower: number[] = [];
     for (let i = 0; i < n; i++) {
@@ -168,7 +162,7 @@ export function applyFolds(
       let bestD = pairRadius;
       for (let ox = -1; ox <= 1; ox++)
         for (let oz = -1; oz <= 1; oz++)
-          for (const j of grid.get(`${cx + ox},${cz + oz}`) ?? []) {
+          for (const j of grid.get(cx + ox)?.get(cz + oz) ?? []) {
             const d = Math.hypot(pos[j * 3]! - x, pos[j * 3 + 2]! - z);
             if (d < bestD) {
               bestD = d;
@@ -261,14 +255,7 @@ export function compactLayers(
   r: number,
 ): { localLayers: Int32Array; stackDepth: number } {
   const n = layers.length;
-  const grid = new Map<string, number[]>();
-  const key = (cx: number, cz: number) => `${cx},${cz}`;
-  for (let i = 0; i < n; i++) {
-    const k = key(Math.floor(pos[i * 3]! / r), Math.floor(pos[i * 3 + 2]! / r));
-    const list = grid.get(k);
-    if (list) list.push(i);
-    else grid.set(k, [i]);
-  }
+  const grid = vertexGrid(pos, r);
   const localLayers = new Int32Array(n);
   const below = new Set<number>();
   for (let i = 0; i < n; i++) {
@@ -279,7 +266,7 @@ export function compactLayers(
     const cz = Math.floor(z / r);
     for (let ox = -1; ox <= 1; ox++)
       for (let oz = -1; oz <= 1; oz++)
-        for (const j of grid.get(key(cx + ox, cz + oz)) ?? []) {
+        for (const j of grid.get(cx + ox)?.get(cz + oz) ?? []) {
           if (layers[j]! >= layers[i]!) continue;
           if (Math.hypot(pos[j * 3]! - x, pos[j * 3 + 2]! - z) <= r) below.add(layers[j]!);
         }
